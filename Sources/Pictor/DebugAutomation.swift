@@ -16,7 +16,9 @@ enum DebugAutomation {
 
     static func handle(path: String, value: (String) -> String?, coordinator: CaptureCoordinator, settings: AppSettings) {
         func number(_ name: String) -> CGFloat? { value(name).flatMap(Double.init).map { CGFloat($0) } }
-        let view = coordinator.session?.activeView ?? coordinator.session?.firstView
+        // display=primary / secondary：指定在哪块屏上操作，不依赖鼠标在哪。
+        let pickedView: OverlayView? = value("display").flatMap { coordinator.session?.view(onDisplay: $0) }
+        let view = pickedView ?? coordinator.session?.activeView ?? coordinator.session?.firstView
         switch path {
         case "/select":
             guard let view, let x = number("x"), let y = number("y"), let w = number("w"), let h = number("h") else { break }
@@ -44,6 +46,15 @@ enum DebugAutomation {
         case "/text":
             guard let controller = view?.canvasController, let x = number("x"), let y = number("y"), let s = value("s") else { break }
             controller.commitText(id: nil, origin: CGPoint(x: x, y: y), string: s, style: settings.style(for: .text))
+        case "/quick":
+            coordinator.debugQuickCapture(display: value("display") ?? "primary")
+            return
+        case "/setting":
+            if let v = value("windowShadow") { settings.windowShadow = v == "1" }
+            if let v = value("format"), let format = ImageFormat(rawValue: v) { settings.format = format }
+            if let v = value("thumbnail") { settings.thumbnailEnabled = v == "1" }
+        case "/redo":
+            view?.canvasController?.redo()
         case "/undo":
             view?.canvasController?.undo()
         case "/finish":
@@ -67,6 +78,7 @@ enum DebugAutomation {
         var status: [String: Any] = [
             "sessionActive": coordinator.session != nil,
             "pins": coordinator.pins.count,
+            "thumbnailVisible": coordinator.thumbnail.isVisible,
         ]
         if let rect = view?.canvasRect {
             status["canvas"] = [rect.minX, rect.minY, rect.width, rect.height]

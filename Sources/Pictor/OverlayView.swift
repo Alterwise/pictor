@@ -136,11 +136,12 @@ final class OverlayView: NSView {
         Task { @MainActor in
             defer { loadingWindow = false }
             do {
-                let (image, scale) = try await ScreenCapturer.captureWindow(id: window.id, in: frozen.content,
-                                                                             shadow: session.settings.windowShadow)
+                let (image, scale, offset) = try await ScreenCapturer.captureWindow(id: window.id, in: frozen.content,
+                                                                                     shadow: session.settings.windowShadow)
                 let size = CGSize(width: CGFloat(image.width) / scale, height: CGFloat(image.height) / scale)
-                let origin = CGPoint(x: (window.frame.midX - size.width / 2).rounded(),
-                                     y: (window.frame.midY - size.height / 2).rounded())
+                // 让图里的窗口本体和屏幕上的窗口对齐，阴影露在四周。
+                let origin = CGPoint(x: (window.frame.minX - offset.x / scale).rounded(),
+                                     y: (window.frame.minY - offset.y / scale).rounded())
                 selectionRect = CGRect(origin: origin, size: size)
                 isAreaSelection = false
                 drawsBase = true

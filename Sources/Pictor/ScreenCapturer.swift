@@ -87,20 +87,26 @@ enum ScreenCapturer {
     }
 
     /// 截单个窗口：被别的窗口挡住的部分也完整。shadow 为 true 时带系统阴影，阴影外透明。
-    static func captureWindow(id: UInt32, in content: SCShareableContent, shadow: Bool) async throws -> (CGImage, CGFloat) {
+    /// 返回图、每点几像素，以及窗口本体（不含阴影）左上角在图里的像素位置。
+    static func captureWindow(id: UInt32, in content: SCShareableContent, shadow: Bool) async throws
+        -> (image: CGImage, scale: CGFloat, windowOffset: CGPoint) {
         guard let window = content.windows.first(where: { $0.windowID == id }) else { throw CaptureError.windowNotFound }
         let filter = SCContentFilter(desktopIndependentWindow: window)
         let scale = CGFloat(filter.pointPixelScale)
+        // 阴影比窗口大一圈：先留足边距截下来，不缩放，再把四周全透明的部分裁掉。
+        let margin: CGFloat = shadow ? 80 : 0
         let config = SCStreamConfiguration()
-        config.width = Int((filter.contentRect.width * scale).rounded())
-        config.height = Int((filter.contentRect.height * scale).rounded())
+        config.width = Int(((filter.contentRect.width + margin * 2) * scale).rounded())
+        config.height = Int(((filter.contentRect.height + margin * 2) * scale).rounded())
+        config.scalesToFit = false
         config.showsCursor = false
         config.captureResolution = .best
         config.ignoreShadowsSingleWindow = !shadow
         config.shouldBeOpaque = false
         config.backgroundColor = .clear
-        let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
-        return (image, scale)
+        let raw = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
+        guard shadow, let trimmed = AlphaTrim.trim(raw) else { return (raw, scale, .zero) }
+        return (trimmed.image, scale, trimmed.opaqueOrigin)
     }
 
     /// 某个 App（按名字）的窗口编号。
@@ -111,13 +117,19 @@ enum ScreenCapturer {
         })
     }
 
-    /// 屏幕上的普通窗口（层级 0），从前到后，去掉 Pictor 自己的和太小的。
+    /// 系统自己的窗口（程序坞、菜单栏、通知等），不让选。
+    private static let systemOwners: Set<String> = ["Dock", "Window Server", "Control Center", "Notification Center",
+                                                     "SystemUIServer", "WindowManager"]
+
+    /// 屏幕上能选的窗口：普通窗口和浮动面板（层级 0～19，程序坞是 20、菜单栏 24 往上），从前到后，
+    /// 去掉 Pictor 自己的、系统自己的和太小的。
     static func visibleWindows() -> [WindowEntry] {
         guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
                 as? [[String: Any]] else { return [] }
         let ownPID = ProcessInfo.processInfo.processIdentifier
         return list.compactMap { info in
-            guard (info[kCGWindowLayer as String] as? Int) == 0,
+            guard let layer = info[kCGWindowLayer as String] as? Int, (0..<20).contains(layer),
+                  !systemOwners.contains(info[kCGWindowOwnerName as String] as? String ?? ""),
                   (info[kCGWindowOwnerPID as String] as? Int32) != ownPID,
                   (info[kCGWindowAlpha as String] as? Double ?? 1) > 0.01,
                   let number = info[kCGWindowNumber as String] as? UInt32,
@@ -126,5 +138,40 @@ enum ScreenCapturer {
                   bounds.width >= 40, bounds.height >= 40 else { return nil }
             return WindowEntry(id: number, frame: bounds)
         }
+    }
+}
+
+/// 裁掉图片四周全透明的部分，并找出不透明部分（窗口本体）的左上角。
+enum AlphaTrim {
+    static func trim(_ image: CGImage) -> (image: CGImage, opaqueOrigin: CGPoint)? {
+        let width = image.width, height = image.height
+        var pixels = [UInt8](repeating: 0, count: width * height * 4)
+        guard let ctx = CGContext(data: &pixels, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                                  space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        ctx.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        // 位图第 0 行是图片最上面一行（按内存顺序），alpha 在第 4 个字节。
+        var minX = width, minY = height, maxX = -1, maxY = -1
+        var opaqueMinX = width, opaqueMinY = height
+        for y in 0..<height {
+            let row = y * width * 4
+            for x in 0..<width {
+                let alpha = pixels[row + x * 4 + 3]
+                guard alpha > 0 else { continue }
+                if x < minX { minX = x }
+                if x > maxX { maxX = x }
+                if y < minY { minY = y }
+                if y > maxY { maxY = y }
+                if alpha > 250 {
+                    if x < opaqueMinX { opaqueMinX = x }
+                    if y < opaqueMinY { opaqueMinY = y }
+                }
+            }
+        }
+        guard maxX >= minX, maxY >= minY,
+              let cropped = image.cropping(to: CGRect(x: minX, y: minY, width: maxX - minX + 1, height: maxY - minY + 1))
+        else { return nil }
+        let origin = opaqueMinX < width ? CGPoint(x: opaqueMinX - minX, y: opaqueMinY - minY) : .zero
+        return (cropped, origin)
     }
 }

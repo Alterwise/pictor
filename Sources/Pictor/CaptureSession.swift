@@ -115,6 +115,13 @@ final class CaptureSession {
         (windows.first(where: { NSMouseInRect(NSEvent.mouseLocation, $0.frame, false) }) ?? windows.first)?.overlay
     }
 
+    /// 调试入口用：primary 是主屏（AppKit 原点所在那块），secondary 是另一块。
+    func view(onDisplay name: String) -> OverlayView? {
+        let views = windows.map(\.overlay)
+        return name == "primary" ? views.first(where: { $0.display.frame.origin == .zero })
+                                 : views.first(where: { $0.display.frame.origin != .zero })
+    }
+
     /// 某块屏开始有了选区，别的屏的选区清掉。
     func becameActive(_ view: OverlayView) {
         guard activeView !== view else { return }

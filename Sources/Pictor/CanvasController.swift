@@ -83,8 +83,15 @@ final class CanvasController {
             }
             return true
         }
-        let drawsOverItems = [.pen, .highlighter, .crop].contains(tool) || ([.mosaic, .blur].contains(tool) && brushMode)
-        if !drawsOverItems, let hit = model.document.hitTest(p, tolerance: 4) {
+        // 没选工具时，点到哪个标注就选中哪个；选了工具时，只有点到同一种工具画的标注才选中（方便接着调），
+        // 免得从别的标注边上开始画时把它拖走了。
+        let hit = model.document.hitTest(p, tolerance: tool == nil ? 4 : 1).flatMap { id -> UUID? in
+            guard let tool else { return id }
+            guard let item = model.document.item(id), Self.tool(for: item.shape) == tool,
+                  !([.pen, .highlighter, .crop].contains(tool) || ([.mosaic, .blur].contains(tool) && brushMode)) else { return nil }
+            return id
+        }
+        if let hit {
             if clickCount >= 2, let item = model.document.item(hit), case let .text(origin, string, _) = item.shape {
                 onEditText?(hit, origin, string, item.style)
                 return true

@@ -15,6 +15,7 @@ final class ThumbnailController {
     var onReedit: ((Item) -> Void)?
     var onPin: ((Item) -> Void)?
     private var panel: ThumbnailPanel?
+    var isVisible: Bool { panel?.isVisible ?? false }
 
     func show(_ item: Item, seconds: Double) {
         dismiss()

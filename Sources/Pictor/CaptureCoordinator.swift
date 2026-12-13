@@ -96,13 +96,21 @@ final class CaptureCoordinator {
         session.start()
     }
 
+    /// 调试入口用：在指定的屏上做快速截图。
+    func debugQuickCapture(display name: String) {
+        let (layout, _) = ScreenCapturer.currentLayout()
+        let target = name == "primary" ? layout.displays.first(where: { $0.frame.origin == .zero })
+                                       : layout.displays.first(where: { $0.frame.origin != .zero })
+        quickCapture(on: target?.id)
+    }
+
     /// ⌃Q：截鼠标所在的整块屏，不出工具条，直接复制并保存。
-    private func quickCapture() {
+    private func quickCapture(on display: UInt32? = nil) {
         guard !isBusy else { return }
         starting = true
         thumbnail.dismiss()
         let (layout, _) = ScreenCapturer.currentLayout()
-        let target = layout.display(atAppKit: NSEvent.mouseLocation)?.id
+        let target = display ?? layout.display(atAppKit: NSEvent.mouseLocation)?.id
         Task { @MainActor in
             defer { starting = false }
             guard let frozen = try? await ScreenCapturer.freeze(onlyDisplay: target), let item = frozen.displays.first else {
