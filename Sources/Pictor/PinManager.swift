@@ -7,7 +7,7 @@ final class PinManager {
     private var pins: [PinWindow] = []
     private var hidden = false
     var onReedit: ((CGImage, CGFloat) -> Void)?
-    var onRecognize: ((CGImage) -> Void)?
+    var onRecognize: ((CGImage, CGRect) -> Void)?
 
     var count: Int { pins.count }
 
@@ -23,6 +23,10 @@ final class PinManager {
             guard let self, let window else { return }
             remove(window)
             onReedit?(image, scale)
+        }
+        window.onRecognize = { [weak self, weak window] in
+            guard let window else { return }
+            self?.onRecognize?(image, window.frame)
         }
         pins.append(window)
         if hidden { setHidden(false) }
@@ -76,6 +80,7 @@ final class PinWindow: NSPanel {
     var onClose: (() -> Void)?
     var onCloseAll: (() -> Void)?
     var onReedit: (() -> Void)?
+    var onRecognize: (() -> Void)?
     let image: CGImage
     private let baseSize: CGSize
     private var zoom: CGFloat = 1
@@ -134,6 +139,7 @@ final class PinWindow: NSPanel {
         }
         add("pin.save", "square.and.arrow.down") { [weak self] in self?.saveAs() }
         add("pin.edit", "pencil") { [weak self] in self?.onReedit?() }
+        add("pin.recognize", "text.viewfinder") { [weak self] in self?.onRecognize?() }
         menu.addItem(.separator())
         let opacity = NSMenuItem(title: L10n.text("pin.opacity"), action: nil, keyEquivalent: "")
         opacity.image = NSImage(systemSymbolName: "circle.lefthalf.filled", accessibilityDescription: nil)

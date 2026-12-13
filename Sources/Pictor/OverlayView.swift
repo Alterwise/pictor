@@ -27,7 +27,7 @@ final class OverlayView: NSView {
     /// 底图要不要自己画：区域截图时底图就是定格图，背景层已经显示了；选窗口、重新编辑时要画。
     private var drawsBase = false
     private var toolbar: ToolbarView?
-    private var textEditor: TextEditor?
+    private var textEditor: InlineTextEditor?
     private var loadingWindow = false
 
     init(frame: NSRect, display: Display, frozenImage: CGImage?, windows: [CapturableWindow], session: CaptureSession) {
@@ -88,7 +88,8 @@ final class OverlayView: NSView {
     }
 
     private func updateHover() {
-        guard case .choosing = stage, !isPresetMode, let mouse, !session.hasSelection(elsewhere: self) else {
+        guard case .choosing = stage, !isPresetMode, !session.isColorPicker, let mouse,
+              !session.hasSelection(elsewhere: self) else {
             hoverWindow = nil
             return
         }
@@ -195,10 +196,87 @@ final class OverlayView: NSView {
         if let previousTool = canvasController?.tool { controller.tool = previousTool }
         canvasController = controller
         canvasOrigin = origin
+        if session.purpose != .edit {
+            // ⌃O / ⌃T：框好就识别，不出工具条。
+            DispatchQueue.main.async { [weak self] in self?.session.finish(.recognize) }
+            needsDisplay = true
+            return
+        }
         if toolbar == nil { installToolbar() }
         updateToolbarState()
         layoutToolbar()
         needsDisplay = true
+        detectQRCodes(in: model)
+    }
+
+    private var qrCodes: [String] = []
+    private var qrPopover: QRPopover?
+
+    private func detectQRCodes(in model: CanvasModel) {
+        qrCodes = []
+        toolbar?.setHasQRCode(false)
+        let image = model.baseImage
+        Task { @MainActor [weak self] in
+            let codes = await TextRecognizer.barcodes(in: image)
+            guard let self, canvasController?.model === model else { return }
+            qrCodes = codes
+            toolbar?.setHasQRCode(!codes.isEmpty)
+            layoutToolbar()
+        }
+    }
+
+    private func showQRCodes() {
+        if let qrPopover {
+            qrPopover.removeFromSuperview()
+            self.qrPopover = nil
+            return
+        }
+        guard !qrCodes.isEmpty, let toolbar, let buttonFrame = toolbar.frame(of: .qr) else { return }
+        let popover = QRPopover(codes: qrCodes)
+        popover.onDone = { [weak self] in
+            self?.qrPopover?.removeFromSuperview()
+            self?.qrPopover = nil
+            self?.notice(L10n.text("qr.done"))
+        }
+        let anchor = toolbar.convert(buttonFrame, to: self)
+        var origin = CGPoint(x: anchor.midX - popover.frame.width / 2, y: toolbar.frame.maxY + 6)
+        if origin.y + popover.frame.height > bounds.maxY { origin.y = toolbar.frame.minY - popover.frame.height - 6 }
+        origin.x = min(max(origin.x, 4), bounds.maxX - popover.frame.width - 4)
+        popover.frame.origin = origin
+        addSubview(popover)
+        qrPopover = popover
+    }
+
+    private func notice(_ text: String) {
+        guard let toolbar else { return }
+        NoticeView(text: text).show(in: self, below: toolbar.frame)
+    }
+
+    /// 一键自动打码：识别文字，按六类规则找出敏感信息，每处盖一个马赛克（一步撤销）。
+    private func autoRedact() {
+        guard let controller = canvasController else { return }
+        let model = controller.model
+        guard let crop = model.baseImage.cropping(to: model.cropPixelRect) else { return }
+        let kinds = session.settings.redactKinds
+        notice(L10n.text("redact.working"))
+        Task { @MainActor [weak self] in
+            let lines = await TextRecognizer.recognize(crop)
+            guard let self, canvasController === controller else { return }
+            let size = CGSize(width: crop.width, height: crop.height)
+            var rects: [CGRect] = []
+            for line in lines {
+                for match in SensitiveDetector.matches(in: line.text, kinds: kinds) {
+                    guard let box = TextRecognizer.box(of: match.range, in: line, imageSize: size) else { continue }
+                    let points = CGRect(x: box.minX / model.scale, y: box.minY / model.scale,
+                                        width: box.width / model.scale, height: box.height / model.scale)
+                    rects.append(points.insetBy(dx: -2, dy: -2))
+                }
+            }
+            let style = session.settings.style(for: .mosaic)
+            controller.model.document.add(contentsOf: rects.map { AnnotationShape.mosaic($0) }, style: style)
+            canvasChanged()
+            notice(rects.isEmpty ? L10n.text("redact.none") : L10n.format("redact.done", rects.count))
+        }
     }
 
     private func canvasChanged() {
@@ -263,6 +341,9 @@ final class OverlayView: NSView {
         case .copy: session.finish(.copyOnly)
         case .cancel: session.cancel()
         case .done: session.finish(.done)
+        case .recognize: session.finish(.recognize)
+        case .redact: autoRedact()
+        case .qr: showQRCodes()
         }
     }
 
@@ -271,7 +352,7 @@ final class OverlayView: NSView {
     private func beginTextEditing(id: UUID?, origin: CGPoint, string: String, style: AnnotationStyle) {
         endTextEditing(commit: true)
         guard let canvas = canvasRect else { return }
-        let editor = TextEditor(style: style, initial: string)
+        let editor = InlineTextEditor(style: style, initial: string)
         editor.frame.origin = CGPoint(x: canvas.minX + origin.x, y: canvas.minY + origin.y)
         editor.onFinish = { [weak self] commit in self?.endTextEditing(commit: commit) }
         editor.annotationID = id
@@ -296,6 +377,11 @@ final class OverlayView: NSView {
 
     override func draw(_ dirtyRect: NSRect) {
         guard let ctx = NSGraphicsContext.current?.cgContext else { return }
+        if session.isColorPicker {
+            // 取色时不压暗，颜色才看得准；只画放大镜。
+            if let mouse { drawMagnifier(at: mouse, ctx: ctx) }
+            return
+        }
         let elsewhere = session.hasSelection(elsewhere: self)
         let clear: CGRect? = elsewhere ? nil : (draggingRect ?? canvasRect ?? selectionRect
             ?? presetBox ?? hoverWindow.map { SelectionGeometry.highlight(for: $0, within: bounds) })
@@ -420,7 +506,8 @@ final class OverlayView: NSView {
         ctx.stroke(box)
 
         let color = PixelSampler.color(in: frozenImage, x: px, y: py)
-        let info = NSAttributedString(string: "\(px), \(py)\n\(color.map { PixelSampler.hex($0) } ?? "—")   C",
+        let colorText = color.map { session.settings.colorFormat == .hsl ? ColorFormat.hsl.string(PixelSampler.rgb8($0)) : PixelSampler.hex($0) } ?? "—"
+        let info = NSAttributedString(string: "\(px), \(py)\n\(colorText)",
                                       attributes: [.font: NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .medium),
                                                    .foregroundColor: NSColor.white])
         let infoBox = CGRect(x: box.minX, y: box.maxY + 4, width: zoomBox, height: 36)
@@ -489,6 +576,14 @@ final class OverlayView: NSView {
         if textEditor != nil { endTextEditing(commit: true) }
         let p = location(event)
         mouse = p
+        if session.isColorPicker {
+            copyColorUnderMouse(alternate: event.modifierFlags.contains(.shift), finishing: true)
+            return
+        }
+        if let qrPopover, !qrPopover.frame.contains(p) {
+            qrPopover.removeFromSuperview()
+            self.qrPopover = nil
+        }
         if session.hasSelection(elsewhere: self) {
             // 别的屏已经有选区：那边还没画标注，就改到这块屏重新框；画过了就不动。
             guard let other = session.activeView, other.canvasController?.document.items.isEmpty ?? true else { return }
@@ -641,7 +736,7 @@ final class OverlayView: NSView {
         }
         guard let char = key.first else { return }
         if target.canvasController == nil {
-            if char == "c" { copyColorUnderMouse(rgb: flags.contains(.shift)) }
+            if char == "c" { copyColorUnderMouse(alternate: flags.contains(.shift), finishing: session.isColorPicker) }
             if isPresetMode, let digit = Int(String(char)), digit >= 1, digit <= 9 {
                 session.presetIndex = digit - 1
                 needsDisplay = true
@@ -672,11 +767,17 @@ final class OverlayView: NSView {
         select(rect: bounds)
     }
 
-    private func copyColorUnderMouse(rgb: Bool) {
+    /// 复制鼠标下面的颜色：默认按设置的格式，按着 ⇧ 用另一种。取色模式下复制完就结束。
+    private func copyColorUnderMouse(alternate: Bool, finishing: Bool) {
         guard let frozenImage, let mouse else { return }
         let px = Int((mouse.x * display.scale).rounded(.down)), py = Int((mouse.y * display.scale).rounded(.down))
         guard let color = PixelSampler.color(in: frozenImage, x: px, y: py) else { return }
-        let text = rgb ? PixelSampler.rgb(color) : PixelSampler.hex(color)
+        let format = alternate ? session.settings.colorFormat.alternate : session.settings.colorFormat
+        let text = format.string(PixelSampler.rgb8(color))
+        if finishing {
+            session.pickedColor(text, color: color)
+            return
+        }
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
         NSSound(named: "Tink")?.play()
@@ -696,6 +797,12 @@ enum PixelSampler {
         return NSColor(srgbRed: CGFloat(data[0]) / 255, green: CGFloat(data[1]) / 255, blue: CGFloat(data[2]) / 255, alpha: 1)
     }
 
+    static func rgb8(_ color: NSColor) -> RGB8 {
+        let c = color.usingColorSpace(.sRGB) ?? color
+        return RGB8(r: Int((c.redComponent * 255).rounded()), g: Int((c.greenComponent * 255).rounded()),
+                    b: Int((c.blueComponent * 255).rounded()))
+    }
+
     static func hex(_ color: NSColor) -> String {
         let c = color.usingColorSpace(.sRGB) ?? color
         return String(format: "#%02X%02X%02X", Int((c.redComponent * 255).rounded()), Int((c.greenComponent * 255).rounded()),
@@ -710,7 +817,7 @@ enum PixelSampler {
 
 /// 截图里输文字的小编辑框：透明底，跟着内容变宽；回车完成（⇧回车换行），Esc 取消。
 @MainActor
-final class TextEditor: NSTextView {
+final class InlineTextEditor: NSTextView {
     var onFinish: ((Bool) -> Void)?
     var annotationID: UUID?
     var canvasOrigin = CGPoint.zero

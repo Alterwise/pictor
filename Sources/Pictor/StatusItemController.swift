@@ -13,6 +13,9 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     var onShowSettings: (() -> Void)?
     var onShowAbout: (() -> Void)?
     var onPerform: ((HotkeyAction) -> Void)?
+    /// 最近的截图（文件、小缩略图），菜单里列出来，点一下复制。
+    var recentProvider: (() -> [(URL, NSImage?)])?
+    var onCopyRecent: ((URL) -> Void)?
 
     init(permission: ScreenPermission, settings: AppSettings) {
         self.permission = permission
@@ -44,6 +47,28 @@ final class StatusItemController: NSObject, NSMenuDelegate {
             if index > 0 { menu.addItem(.separator()) }
             menu.addItem(NSMenuItem.sectionHeader(title: group.title))
             for action in group.actions { addItem(action) }
+        }
+
+        let recent = recentProvider?() ?? []
+        if !recent.isEmpty {
+            menu.addItem(.separator())
+            menu.addItem(NSMenuItem.sectionHeader(title: L10n.text("group.recent")))
+            for (url, thumbnail) in recent {
+                let title = url.deletingPathExtension().lastPathComponent.replacingOccurrences(of: "Pictor ", with: "")
+                let item = NSMenuItem(title: title, action: #selector(copyRecent(_:)), keyEquivalent: "")
+                item.target = self
+                item.representedObject = url
+                item.toolTip = L10n.text("menu.copyRecent")
+                if let thumbnail {
+                    let size = NSSize(width: 40, height: 40 * thumbnail.size.height / max(thumbnail.size.width, 1))
+                    let resized = NSImage(size: NSSize(width: 40, height: min(size.height, 28)), flipped: false) { rect in
+                        thumbnail.draw(in: rect)
+                        return true
+                    }
+                    item.image = resized
+                }
+                menu.addItem(item)
+            }
         }
 
         menu.addItem(.separator())
@@ -95,6 +120,9 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     }
 
     @objc private func togglePause() { settings.hotkeysPaused.toggle() }
+    @objc private func copyRecent(_ sender: NSMenuItem) {
+        if let url = sender.representedObject as? URL { onCopyRecent?(url) }
+    }
     @objc private func showOnboarding() { onShowOnboarding?() }
     @objc private func showSettings() { onShowSettings?() }
     @objc private func showAbout() { onShowAbout?() }

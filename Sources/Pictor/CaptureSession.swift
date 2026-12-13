@@ -15,9 +15,14 @@ final class CaptureSession {
         case preset
         /// 重新编辑一张已经截好的图（从角落缩略图点开）：没有定格的屏幕，图放在屏幕中间。
         case reedit(CanvasModel)
+        /// 取色：只有放大镜，单击复制颜色。
+        case colorPicker
     }
 
-    enum Finish { case done, copyOnly, saveAs, pin }
+    /// 这次框选是为了什么：标注，还是框完直接识别文字 / 翻译。
+    enum Purpose { case edit, recognize, translate }
+
+    enum Finish { case done, copyOnly, saveAs, pin, recognize }
 
     /// 会话结果。
     struct Result {
@@ -28,10 +33,12 @@ final class CaptureSession {
         let screenRect: CGRect
         /// 区域截图时记下来，⌃X 用。
         let lastRegion: LastRegion?
+        let purpose: Purpose
     }
 
     let settings: AppSettings
     let mode: Mode
+    let purpose: Purpose
     let frozen: FrozenScreens?
     var onComplete: ((Result?) -> Void)?
 
@@ -41,10 +48,24 @@ final class CaptureSession {
     var presetIndex = 0
     private var finished = false
 
-    init(settings: AppSettings, mode: Mode, frozen: FrozenScreens?) {
+    init(settings: AppSettings, mode: Mode, purpose: Purpose = .edit, frozen: FrozenScreens?) {
         self.settings = settings
         self.mode = mode
+        self.purpose = purpose
         self.frozen = frozen
+    }
+
+    var isColorPicker: Bool { if case .colorPicker = mode { return true } else { return false } }
+
+    /// 取色时单击了：复制颜色、关掉遮罩，在鼠标旁边提示一下。
+    func pickedColor(_ text: String, color: NSColor) {
+        guard !finished else { return }
+        finished = true
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+        close()
+        ColorToast.show(text: text, color: color)
+        onComplete?(nil)
     }
 
     func start() {
@@ -125,7 +146,7 @@ final class CaptureSession {
         if view.isAreaSelection { last = LastRegion(displayID: display.id, rect: rect) }
         let screen = view.window?.screen ?? NSScreen.main!
         close()
-        onComplete?(Result(model: model, action: action, screen: screen, screenRect: screenRect, lastRegion: last))
+        onComplete?(Result(model: model, action: action, screen: screen, screenRect: screenRect, lastRegion: last, purpose: purpose))
     }
 
     private func close() {

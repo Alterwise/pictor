@@ -3,7 +3,7 @@ import PictorCore
 
 /// 截图工具条上的操作按钮。
 enum ToolbarAction {
-    case undo, redo, pin, saveAs, copy, cancel, done
+    case undo, redo, pin, saveAs, copy, cancel, done, recognize, redact, qr
 }
 
 /// 选区旁边的工具条：上面一行是工具和操作，选了工具后下面多一行样式栏（颜色、粗细、填充、方式）。
@@ -76,6 +76,11 @@ final class ToolbarView: NSView {
         ]
         for (action, symbol, key) in actions { add(action, symbol: symbol, key: key, to: stack) }
         stack.addArrangedSubview(Separator())
+        add(.recognize, symbol: "text.viewfinder", key: "toolbar.recognize", to: stack)
+        add(.redact, symbol: "eye.slash", key: "toolbar.redact", to: stack)
+        add(.qr, symbol: "qrcode", key: "toolbar.qr", to: stack, tint: .systemYellow)
+        actionButtons[.qr]?.isHidden = true
+        stack.addArrangedSubview(Separator())
         add(.pin, symbol: "pin", key: "toolbar.pin", to: stack)
         add(.saveAs, symbol: "square.and.arrow.down", key: "toolbar.saveAs", to: stack)
         add(.copy, symbol: "doc.on.doc", key: "toolbar.copy", to: stack)
@@ -108,6 +113,24 @@ final class ToolbarView: NSView {
 
     func setSelectedTool(_ tool: AnnotationTool?) {
         for (t, button) in toolButtons { button.isSelected = (t == tool) }
+    }
+
+    /// 图里认出了二维码时亮出二维码按钮。
+    func setHasQRCode(_ has: Bool) {
+        guard let button = actionButtons[.qr], button.isHidden == has else { return }
+        button.isHidden = !has
+        if let stack = mainBar.subviews.first as? NSStackView {
+            stack.frame.size.width = stack.fittingSize.width
+            mainBar.frame.size.width = stack.fittingSize.width
+        }
+        frame.size = totalSize
+        layoutBars()
+    }
+
+    /// 某个按钮在工具条里的位置（弹出二维码结果时用）。
+    func frame(of action: ToolbarAction) -> NSRect? {
+        guard let button = actionButtons[action] else { return nil }
+        return button.convert(button.bounds, to: self)
     }
 
     func setUndoState(canUndo: Bool, canRedo: Bool) {

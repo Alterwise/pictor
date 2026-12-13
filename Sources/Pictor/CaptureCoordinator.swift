@@ -8,6 +8,8 @@ final class CaptureCoordinator {
     private let settings: AppSettings
     let pins = PinManager()
     let thumbnail = ThumbnailController()
+    private let recognitionPanel = RecognitionPanelController()
+    private let countdown = CountdownHUD()
     private(set) var session: CaptureSession?
     private var starting = false
     /// 截图开始、结束时通知（App 用来暂停快捷键）。
@@ -28,6 +30,7 @@ final class CaptureCoordinator {
                                                               width: size.width, height: size.height))
         }
         pins.onReedit = { [weak self] image, scale in self?.reedit(image: image, scale: scale, overwrite: nil) }
+        pins.onRecognize = { [weak self] image, frame in self?.recognize(image, near: frame, translate: false) }
     }
 
     var isBusy: Bool { session != nil || starting }
@@ -41,11 +44,20 @@ final class CaptureCoordinator {
         case .quickCapture: quickCapture()
         case .pinClipboard: if !pins.pinClipboard() { NSSound.beep() }
         case .togglePins: pins.toggleHidden()
+        case .recognizeText: start(.area, purpose: .recognize)
+        case .translate: start(.area, purpose: .translate)
+        case .colorPicker: start(.colorPicker)
+        case .delayedCapture:
+            if countdown.isRunning {
+                countdown.cancel()
+            } else {
+                countdown.start(seconds: Int(settings.delaySeconds)) { [weak self] in self?.start(.area) }
+            }
         default: NSSound.beep()
         }
     }
 
-    func start(_ mode: CaptureSession.Mode) {
+    func start(_ mode: CaptureSession.Mode, purpose: CaptureSession.Purpose = .edit) {
         guard !isBusy else { return }
         starting = true
         onBusyChanged?(true)
@@ -54,7 +66,7 @@ final class CaptureCoordinator {
             do {
                 let frozen = try await ScreenCapturer.freeze()
                 starting = false
-                present(CaptureSession(settings: settings, mode: mode, frozen: frozen))
+                present(CaptureSession(settings: settings, mode: mode, purpose: purpose, frozen: frozen))
                 if settings.automationEnabled { DebugAutomation.writeStatus(coordinator: self) }
             } catch {
                 starting = false
@@ -64,7 +76,7 @@ final class CaptureCoordinator {
         }
     }
 
-    private func reedit(image: CGImage, scale: CGFloat, overwrite: URL?) {
+    func reedit(image: CGImage, scale: CGFloat, overwrite: URL?) {
         guard !isBusy else { return }
         onBusyChanged?(true)
         thumbnail.dismiss()
@@ -118,6 +130,17 @@ final class CaptureCoordinator {
             pins.pin(image, scale: result.model.scale, at: result.screenRect)
         case .saveAs:
             saveAs(image)
+        case .recognize:
+            recognize(image, near: result.screenRect, translate: result.purpose == .translate)
+        }
+    }
+
+    /// 识别文字，弹结果面板（⌃T 时直接翻译）。
+    func recognize(_ image: CGImage, near rect: CGRect?, translate: Bool) {
+        Task { @MainActor in
+            let lines = await TextRecognizer.recognize(image)
+            recognitionPanel.show(text: TextRecognizer.text(of: lines), near: rect, translateNow: translate,
+                                  targetOverride: settings.translationTarget)
         }
     }
 

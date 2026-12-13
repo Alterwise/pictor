@@ -47,6 +47,15 @@ public struct AnnotationDocument: Sendable {
         return annotation.id
     }
 
+    /// 一次加好几个（比如自动打码），算一步撤销。
+    @discardableResult
+    public mutating func add(contentsOf shapes: [AnnotationShape], style: AnnotationStyle) -> [UUID] {
+        guard !shapes.isEmpty else { return [] }
+        let annotations = shapes.map { Annotation(shape: $0, style: style) }
+        change { $0.items.append(contentsOf: annotations) }
+        return annotations.map(\.id)
+    }
+
     /// 换掉某个标注画的东西（拖完、改完文字时调一次）。文字改成空的就删掉。
     public mutating func update(_ id: UUID, shape: AnnotationShape) {
         guard let index = state.items.firstIndex(where: { $0.id == id }) else { return }

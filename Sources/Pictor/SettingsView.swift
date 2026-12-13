@@ -4,7 +4,7 @@ import PictorCore
 
 /// 设置窗口的各页。窗口顶上的工具栏里一页一个图标，跟系统自带 App 的设置窗口一样。
 enum SettingsTab: String, CaseIterable {
-    case general, shortcuts, capture, output, permissions, about
+    case general, shortcuts, capture, output, recognition, permissions, about
 
     var title: String { L10n.text("settings.tab.\(rawValue)") }
 
@@ -14,6 +14,7 @@ enum SettingsTab: String, CaseIterable {
         case .shortcuts: return "keyboard"
         case .capture: return "viewfinder"
         case .output: return "square.and.arrow.down"
+        case .recognition: return "text.viewfinder"
         case .permissions: return "hand.raised"
         case .about: return "info.circle"
         }
@@ -24,8 +25,9 @@ enum SettingsTab: String, CaseIterable {
         switch self {
         case .general: return NSSize(width: 640, height: 400)
         case .shortcuts: return NSSize(width: 640, height: 640)
-        case .capture: return NSSize(width: 640, height: 470)
+        case .capture: return NSSize(width: 640, height: 600)
         case .output: return NSSize(width: 640, height: 480)
+        case .recognition: return NSSize(width: 640, height: 560)
         case .permissions: return NSSize(width: 640, height: 300)
         case .about: return NSSize(width: 640, height: 600)
         }
@@ -56,6 +58,7 @@ struct SettingsPane: View {
         case .shortcuts: ShortcutSettings(settings: settings, onRecordingChanged: context.onRecordingChanged)
         case .capture: CaptureSettings(settings: settings)
         case .output: OutputSettings(settings: settings)
+        case .recognition: RecognitionSettings(settings: settings)
         case .permissions: PermissionSettings(permission: context.permission)
         case .about: AboutSettings()
         }
@@ -215,6 +218,18 @@ private struct CaptureSettings: View {
                 }
                 Toggle(isOn: $settings.measureInExport) {
                     SettingLabel(title: L10n.text("settings.capture.measure"), detail: L10n.text("settings.capture.measureHint"))
+                }
+                LabeledContent {
+                    ValueSlider(value: $settings.delaySeconds, range: 1...10) { L10n.format("settings.seconds", Int($0)) }
+                } label: {
+                    SettingLabel(title: L10n.text("settings.capture.delay"), detail: L10n.text("settings.capture.delayHint"))
+                }
+                Picker(selection: $settings.colorFormat) {
+                    Text("HEX").tag(ColorFormat.hex)
+                    Text("RGB").tag(ColorFormat.rgb)
+                    Text("HSL").tag(ColorFormat.hsl)
+                } label: {
+                    SettingLabel(title: L10n.text("settings.capture.colorFormat"), detail: L10n.text("settings.capture.colorFormatHint"))
                 }
             }
             Section {
@@ -381,6 +396,44 @@ enum Cleaner {
         files.reduce(0) { count, url in
             (try? FileManager.default.trashItem(at: url, resultingItemURL: nil)) != nil ? count + 1 : count
         }
+    }
+}
+
+// MARK: - 识别
+
+private struct RecognitionSettings: View {
+    @Bindable var settings: AppSettings
+
+    var body: some View {
+        Form {
+            Section {
+                Picker(selection: Binding(get: { settings.translationTarget ?? "auto" },
+                                          set: { settings.translationTarget = $0 == "auto" ? nil : $0 })) {
+                    Text(L10n.text("settings.recognition.targetAuto")).tag("auto")
+                    Text("中文").tag("zh-Hans")
+                    Text("English").tag("en")
+                    Text("日本語").tag("ja")
+                } label: {
+                    SettingLabel(title: L10n.text("settings.recognition.target"), detail: L10n.text("settings.recognition.targetHint"))
+                }
+            } footer: {
+                SettingFooter(text: L10n.text("settings.recognition.footer"))
+            }
+            Section {
+                ForEach(SensitiveKind.allCases, id: \.self) { kind in
+                    Toggle(isOn: Binding(get: { settings.redactKinds.contains(kind) },
+                                         set: { on in
+                                             if on { settings.redactKinds.insert(kind) } else { settings.redactKinds.remove(kind) }
+                                         })) {
+                        SettingLabel(title: L10n.text("redact.kind.\(kind.rawValue)"),
+                                     detail: L10n.text("redact.kind.\(kind.rawValue).hint"))
+                    }
+                }
+            } header: {
+                SettingLabel(title: L10n.text("settings.recognition.redact"), detail: L10n.text("settings.recognition.redactHint"))
+            }
+        }
+        .formStyle(.grouped)
     }
 }
 

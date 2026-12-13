@@ -158,3 +158,23 @@ struct AnnotationToolTests {
         #expect(AnnotationTool.forLetter("q") == nil)
     }
 }
+
+struct AnnotationBatchTests {
+    let style = AnnotationTool.mosaic.defaultStyle
+
+    @Test func addingManyAtOnceIsOneUndoStep() {
+        var doc = AnnotationDocument(canvasSize: CGSize(width: 400, height: 300))
+        let ids = doc.add(contentsOf: [.mosaic(CGRect(x: 0, y: 0, width: 10, height: 10)),
+                                       .mosaic(CGRect(x: 20, y: 0, width: 10, height: 10))], style: style)
+        #expect(ids.count == 2)
+        #expect(doc.items.count == 2)
+        doc.undo()
+        #expect(doc.items.isEmpty)
+    }
+
+    @Test func addingNothingChangesNothing() {
+        var doc = AnnotationDocument(canvasSize: CGSize(width: 400, height: 300))
+        #expect(doc.add(contentsOf: [], style: style).isEmpty)
+        #expect(!doc.canUndo)
+    }
+}

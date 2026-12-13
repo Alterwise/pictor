@@ -8,6 +8,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let hotkeys = HotkeyCenter()
     private var statusItem: StatusItemController?
     private lazy var coordinator = CaptureCoordinator(settings: settings)
+    private lazy var history = HistoryStore(settings: settings)
+    private lazy var historyWindow = HistoryWindowController(store: history)
     private lazy var onboarding = OnboardingWindowController(permission: permission)
     private lazy var settingsWindow = SettingsWindowController(
         settings: settings, permission: permission,
@@ -20,6 +22,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         settings.onLanguageChanged = { [weak self] in
             self?.settingsWindow.languageChanged()
             self?.onboarding.languageChanged()
+            self?.historyWindow.languageChanged()
+        }
+        coordinator.onSaved = { [weak self] _ in
+            guard AppInfo.deliveredPhase >= HotkeyAction.history.phase else { return }
+            self?.history.refresh()
+        }
+        historyWindow.onCopy = { url in
+            if let image = HistoryStore.loadImage(url) { ImageOutput.copy(image) }
+        }
+        historyWindow.onPin = { [weak self] url in
+            guard let self, let image = HistoryStore.loadImage(url) else { return }
+            let screen = NSScreen.main ?? NSScreen.screens[0]
+            let scale = screen.backingScaleFactor
+            let size = CGSize(width: CGFloat(image.width) / scale, height: CGFloat(image.height) / scale)
+            let visible = screen.visibleFrame
+            coordinator.pins.pin(image, scale: scale, at: CGRect(x: visible.midX - size.width / 2, y: visible.midY - size.height / 2,
+                                                                 width: size.width, height: size.height))
+        }
+        historyWindow.onEdit = { [weak self] url in
+            guard let self, let image = HistoryStore.loadImage(url) else { return }
+            coordinator.reedit(image: image, scale: (NSScreen.main ?? NSScreen.screens[0]).backingScaleFactor, overwrite: url)
         }
 
         let statusItem = StatusItemController(permission: permission, settings: settings)
@@ -27,6 +50,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         statusItem.onShowSettings = { [weak self] in self?.settingsWindow.show() }
         statusItem.onShowAbout = { [weak self] in self?.settingsWindow.show(selecting: .about) }
         statusItem.onPerform = { [weak self] action in self?.perform(action) }
+        statusItem.recentProvider = { [weak self] in
+            guard let self, AppInfo.deliveredPhase >= HotkeyAction.history.phase else { return [] }
+            return history.index.names.prefix(5).map { (self.history.url(for: $0), self.history.thumbnail(for: $0, maxPixel: 96)) }
+        }
+        statusItem.onCopyRecent = { url in
+            if let image = HistoryStore.loadImage(url) { ImageOutput.copy(image) }
+        }
         self.statusItem = statusItem
 
         hotkeys.onAction = { [weak self] action in self?.perform(action) }
@@ -44,6 +74,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             MainActor.assumeIsolated { self?.autoClean() }
         }
         autoClean()
+        if AppInfo.deliveredPhase >= HotkeyAction.history.phase { history.refresh() }
 
         if !permission.isGranted {
             onboarding.show()
@@ -58,6 +89,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func perform(_ action: HotkeyAction) {
         guard action.isAvailable else { return }
+        if action == .history {
+            historyWindow.show()
+            return
+        }
         guard permission.isGranted else {
             onboarding.show()
             return

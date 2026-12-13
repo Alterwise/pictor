@@ -32,6 +32,10 @@ final class AppSettings {
         static let toolStyles = "annotate.toolStyles"
         static let automation = "debug.automation"
         static let hotkeysPaused = "hotkeys.paused"
+        static let colorFormat = "picker.colorFormat"
+        static let delaySeconds = "capture.delaySeconds"
+        static let redactKinds = "redact.kinds"
+        static let translationTarget = "translate.target"
     }
 
     @ObservationIgnored private let defaults: UserDefaults
@@ -83,6 +87,16 @@ final class AppSettings {
             onShortcutsChanged?()
         }
     }
+    /// 取色复制的格式，默认 HEX。
+    var colorFormat: ColorFormat { didSet { defaults.set(colorFormat.rawValue, forKey: Key.colorFormat) } }
+    /// 延时截图的秒数，默认 3。
+    var delaySeconds: Double { didSet { defaults.set(delaySeconds, forKey: Key.delaySeconds) } }
+    /// 自动打码认哪几类，默认全开。
+    var redactKinds: Set<SensitiveKind> {
+        didSet { defaults.set(redactKinds.map(\.rawValue).sorted(), forKey: Key.redactKinds) }
+    }
+    /// 翻译目标语言：nil 表示自动（中文译英文，其他译中文）。
+    var translationTarget: String? { didSet { defaults.set(translationTarget, forKey: Key.translationTarget) } }
     /// 测量标记画进导出的图，默认不画。
     var measureInExport: Bool { didSet { defaults.set(measureInExport, forKey: Key.measureInExport) } }
 
@@ -135,6 +149,14 @@ final class AppSettings {
         autoCleanDays = defaults.object(forKey: Key.autoCleanDays) as? Int ?? 30
         measureInExport = defaults.object(forKey: Key.measureInExport) as? Bool ?? false
         hotkeysPaused = defaults.bool(forKey: Key.hotkeysPaused)
+        colorFormat = ColorFormat(rawValue: defaults.string(forKey: Key.colorFormat) ?? "") ?? .hex
+        delaySeconds = defaults.object(forKey: Key.delaySeconds) as? Double ?? 3
+        if let raw = defaults.array(forKey: Key.redactKinds) as? [String] {
+            redactKinds = Set(raw.compactMap(SensitiveKind.init(rawValue:)))
+        } else {
+            redactKinds = Set(SensitiveKind.allCases)
+        }
+        translationTarget = defaults.string(forKey: Key.translationTarget)
         lastRegion = defaults.data(forKey: Key.lastRegion).flatMap { try? JSONDecoder().decode(LastRegion.self, from: $0) }
         if let data = defaults.data(forKey: Key.toolStyles),
            let styles = try? JSONDecoder().decode([String: AnnotationStyle].self, from: data) {
