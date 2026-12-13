@@ -122,7 +122,7 @@ final class CaptureSession {
         let screenRect = CGRect(x: display.frame.minX + rect.minX, y: display.frame.maxY - rect.maxY,
                                 width: rect.width, height: rect.height)
         var last: LastRegion?
-        if view.isAreaSelection { last = LastRegion(displayID: display.id, rect: view.selectionRect ?? rect) }
+        if view.isAreaSelection { last = LastRegion(displayID: display.id, rect: rect) }
         let screen = view.window?.screen ?? NSScreen.main!
         close()
         onComplete?(Result(model: model, action: action, screen: screen, screenRect: screenRect, lastRegion: last))
@@ -140,8 +140,9 @@ final class CaptureSession {
 }
 
 /// 遮罩窗口：无边框、铺满一块屏、在菜单栏和 Dock 之上。
+/// 用不激活 App 的面板：菜单栏 App 按快捷键时系统不一定让它变成前台，面板照样能收到按键。
 @MainActor
-final class OverlayWindow: NSWindow {
+final class OverlayWindow: NSPanel {
     let overlay: OverlayView
 
     init(screen: NSScreen, display: Display, frozenImage: CGImage?, windows: [CapturableWindow], session: CaptureSession) {
@@ -149,7 +150,10 @@ final class OverlayWindow: NSWindow {
         container.wantsLayer = true
         overlay = OverlayView(frame: container.bounds, display: display, frozenImage: frozenImage, windows: windows,
                               session: session)
-        super.init(contentRect: screen.frame, styleMask: .borderless, backing: .buffered, defer: false)
+        super.init(contentRect: screen.frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        isFloatingPanel = true
+        becomesKeyOnlyIfNeeded = false
+        hidesOnDeactivate = false
         setFrame(screen.frame, display: false)
         level = .screenSaver
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]

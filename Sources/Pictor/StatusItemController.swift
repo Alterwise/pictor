@@ -47,6 +47,12 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         }
 
         menu.addItem(.separator())
+        let pause = NSMenuItem(title: L10n.text("menu.pauseHotkeys"), action: #selector(togglePause), keyEquivalent: "")
+        pause.target = self
+        pause.state = settings.hotkeysPaused ? .on : .off
+        pause.image = symbol("keyboard.badge.ellipsis")
+        pause.toolTip = L10n.text("menu.pauseHotkeysHint")
+        menu.addItem(pause)
         let settingsItem = NSMenuItem(title: L10n.text("menu.settings"), action: #selector(showSettings), keyEquivalent: ",")
         settingsItem.target = self
         settingsItem.image = symbol("gearshape")
@@ -88,6 +94,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         onPerform?(action)
     }
 
+    @objc private func togglePause() { settings.hotkeysPaused.toggle() }
     @objc private func showOnboarding() { onShowOnboarding?() }
     @objc private func showSettings() { onShowSettings?() }
     @objc private func showAbout() { onShowAbout?() }

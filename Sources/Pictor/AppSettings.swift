@@ -31,6 +31,7 @@ final class AppSettings {
         static let measureInExport = "annotate.measureInExport"
         static let toolStyles = "annotate.toolStyles"
         static let automation = "debug.automation"
+        static let hotkeysPaused = "hotkeys.paused"
     }
 
     @ObservationIgnored private let defaults: UserDefaults
@@ -75,6 +76,13 @@ final class AppSettings {
     /// 自动清理，默认关；打开后默认保留 30 天。
     var autoCleanEnabled: Bool { didSet { defaults.set(autoCleanEnabled, forKey: Key.autoClean) } }
     var autoCleanDays: Int { didSet { defaults.set(autoCleanDays, forKey: Key.autoCleanDays) } }
+    /// 暂停全部快捷键（和别的截图 App 同时开着时用）。
+    var hotkeysPaused: Bool {
+        didSet {
+            defaults.set(hotkeysPaused, forKey: Key.hotkeysPaused)
+            onShortcutsChanged?()
+        }
+    }
     /// 测量标记画进导出的图，默认不画。
     var measureInExport: Bool { didSet { defaults.set(measureInExport, forKey: Key.measureInExport) } }
 
@@ -126,6 +134,7 @@ final class AppSettings {
         autoCleanEnabled = defaults.object(forKey: Key.autoClean) as? Bool ?? false
         autoCleanDays = defaults.object(forKey: Key.autoCleanDays) as? Int ?? 30
         measureInExport = defaults.object(forKey: Key.measureInExport) as? Bool ?? false
+        hotkeysPaused = defaults.bool(forKey: Key.hotkeysPaused)
         lastRegion = defaults.data(forKey: Key.lastRegion).flatMap { try? JSONDecoder().decode(LastRegion.self, from: $0) }
         if let data = defaults.data(forKey: Key.toolStyles),
            let styles = try? JSONDecoder().decode([String: AnnotationStyle].self, from: data) {

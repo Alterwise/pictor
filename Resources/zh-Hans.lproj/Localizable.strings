@@ -4,6 +4,8 @@
 "group.tools" = "工具";
 "menu.needsPermission" = "需要录屏权限…";
 "menu.phase" = "第 %d 期";
+"menu.pauseHotkeys" = "暂停快捷键";
+"menu.pauseHotkeysHint" = "和别的截图 App 同时开着时，先把 Pictor 的快捷键停掉，免得按一次两边都截。";
 "menu.settings" = "设置…";
 "menu.about" = "关于 Pictor";
 "menu.quit" = "退出 Pictor";

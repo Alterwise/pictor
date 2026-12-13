@@ -103,6 +103,14 @@ enum ScreenCapturer {
         return (image, scale)
     }
 
+    /// 某个 App（按名字）的窗口编号。
+    static func windowIDs(ownedBy owner: String) -> Set<UInt32> {
+        guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] else { return [] }
+        return Set(list.compactMap { info in
+            (info[kCGWindowOwnerName as String] as? String) == owner ? info[kCGWindowNumber as String] as? UInt32 : nil
+        })
+    }
+
     /// 屏幕上的普通窗口（层级 0），从前到后，去掉 Pictor 自己的和太小的。
     static func visibleWindows() -> [WindowEntry] {
         guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)

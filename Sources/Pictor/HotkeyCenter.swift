@@ -17,6 +17,8 @@ final class HotkeyCenter {
         case capturing
         /// 还没有录屏权限，注册了也用不了，先不占别的 App 的键。
         case noPermission
+        /// 用户在菜单里暂停了快捷键。
+        case paused
     }
     private var suspendReasons: Set<SuspendReason> = []
     var isSuspended: Bool { !suspendReasons.isEmpty }

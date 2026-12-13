@@ -50,8 +50,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    /// 只注册已经交付的功能的快捷键。
+    /// 只注册已经交付的功能的快捷键；菜单里暂停了就全部注销。
     private func registerHotkeys() {
+        hotkeys.setSuspended(settings.hotkeysPaused, for: .paused)
         hotkeys.register(settings.shortcuts.activeBindings(upToPhase: AppInfo.deliveredPhase))
     }
 

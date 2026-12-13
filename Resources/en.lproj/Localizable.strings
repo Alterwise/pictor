@@ -4,6 +4,8 @@
 "group.tools" = "Tools";
 "menu.needsPermission" = "Screen Recording Permission Needed…";
 "menu.phase" = "Stage %d";
+"menu.pauseHotkeys" = "Pause Shortcuts";
+"menu.pauseHotkeysHint" = "Turn off Pictor’s shortcuts while another screenshot app is running, so one key press doesn’t trigger both.";
 "menu.settings" = "Settings…";
 "menu.about" = "About Pictor";
 "menu.quit" = "Quit Pictor";

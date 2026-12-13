@@ -21,6 +21,9 @@ enum DebugAutomation {
         case "/select":
             guard let view, let x = number("x"), let y = number("y"), let w = number("w"), let h = number("h") else { break }
             view.select(rect: CGRect(x: x, y: y, width: w, height: h))
+        case "/selectWindow":
+            guard let view, let owner = value("owner") else { break }
+            view.selectWindow(owner: owner)
         case "/tool":
             view?.setTool(value("name").flatMap(AnnotationTool.init(rawValue:)))
         case "/drag":

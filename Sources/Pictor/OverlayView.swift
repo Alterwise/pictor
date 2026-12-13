@@ -117,6 +117,13 @@ final class OverlayView: NSView {
         selectWindow(window)
     }
 
+    /// 调试入口用：按所属 App 的名字找这块屏上最前面的窗口并选中。
+    func selectWindow(owner: String) {
+        let ids = ScreenCapturer.windowIDs(ownedBy: owner)
+        guard let window = windows.first(where: { ids.contains($0.id) }) else { return }
+        selectWindow(window)
+    }
+
     private func selectWindow(_ window: CapturableWindow) {
         guard let frozen = session.frozen, !loadingWindow else { return }
         session.becameActive(self)
