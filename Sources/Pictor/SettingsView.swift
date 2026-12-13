@@ -407,12 +407,11 @@ private struct RecognitionSettings: View {
     var body: some View {
         Form {
             Section {
-                Picker(selection: Binding(get: { settings.translationTarget ?? "auto" },
+                Picker(selection: Binding(get: { TranslationDirection.isSupportedTarget(settings.translationTarget) ? settings.translationTarget! : "auto" },
                                           set: { settings.translationTarget = $0 == "auto" ? nil : $0 })) {
                     Text(L10n.text("settings.recognition.targetAuto")).tag("auto")
                     Text("中文").tag("zh-Hans")
                     Text("English").tag("en")
-                    Text("日本語").tag("ja")
                 } label: {
                     SettingLabel(title: L10n.text("settings.recognition.target"), detail: L10n.text("settings.recognition.targetHint"))
                 }

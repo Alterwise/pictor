@@ -74,7 +74,9 @@ final class RecognitionModel {
     init(text: String, translateNow: Bool, targetOverride: String?) {
         self.text = text
         copyNextTranslation = translateNow
-        target = targetOverride ?? TranslationDirection.target(for: text)
+        target = TranslationDirection.isSupportedTarget(targetOverride)
+            ? targetOverride!
+            : (TranslationDirection.pair(for: text)?.target ?? TranslationDirection.chinese)
         // 打开就自动复制识别出的文字（⌃T 复制译文，等翻译完再复制）。
         if !translateNow, !text.isEmpty {
             Self.copy(text)
@@ -85,9 +87,16 @@ final class RecognitionModel {
 
     func startTranslation() {
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        // 只做中英互译，原文语言也写死，系统就不会提示下载别的语言包。
+        guard let pair = TranslationDirection.pair(for: text, target: target) else {
+            translating = false
+            error = L10n.text("recognition.onlyChineseEnglish")
+            return
+        }
         error = nil
         translating = true
-        let config = TranslationSession.Configuration(source: nil, target: Locale.Language(identifier: target))
+        let config = TranslationSession.Configuration(source: Locale.Language(identifier: pair.source),
+                                                      target: Locale.Language(identifier: pair.target))
         if configuration == config {
             configuration?.invalidate()
         } else {
@@ -126,7 +135,6 @@ struct RecognitionView: View {
                 Picker("", selection: $model.target) {
                     Text("中文").tag("zh-Hans")
                     Text("English").tag("en")
-                    Text("日本語").tag("ja")
                 }
                 .labelsHidden()
                 .frame(width: 100)

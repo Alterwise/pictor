@@ -17,7 +17,7 @@ Pictor is built in four stages. This version finishes **stage 2**. Features from
 | Stage | Features | Status |
 |---|---|---|
 | 1 | Area, window and full screen capture; previous area, preset size, quick capture; in-place annotation (14 tools); pins; corner thumbnail | Done |
-| 2 | Text recognition, translation, QR codes, auto redact; color picker, delayed capture; capture history with text search | Done |
+| 2 | Text recognition, Chinese ↔ English translation, QR codes, auto redact; color picker, delayed capture; capture history with text search | Done |
 | 3 | Screen recording (MP4 / GIF, system audio and microphone), click highlights, key display, trimming; audio recording; drawing on screen | In progress |
 | 4 | Scrolling capture; beautify; device frames; compare and measure | Not started |
 

@@ -181,9 +181,9 @@
 "settings.capture.colorFormat" = "Color Format";
 "settings.capture.colorFormatHint" = "Press C to copy in this format; hold ⇧ for the other one.";
 "settings.recognition.target" = "Translate To";
-"settings.recognition.targetHint" = "Automatic: Chinese text goes to English, everything else to Chinese.";
+"settings.recognition.targetHint" = "Chinese ↔ English only. Automatic: Chinese text goes to English, English text to Chinese.";
 "settings.recognition.targetAuto" = "Automatic";
-"settings.recognition.footer" = "Text recognition and translation run on your Mac. The first time you translate a language, macOS asks to download it.";
+"settings.recognition.footer" = "Text recognition and translation run on your Mac. Translation only uses the Chinese and English language packs; macOS asks to download them the first time.";
 "settings.recognition.redact" = "Auto Redact";
 "settings.recognition.redactHint" = "When you click Auto Redact in the capture toolbar, these kinds of text get pixelated.";
 "redact.kind.email" = "Email Addresses";
@@ -208,6 +208,7 @@
 "recognition.copiedTranslation" = "Translation copied";
 "recognition.translating" = "Translating…";
 "recognition.translateFailed" = "Translation failed: %@";
+"recognition.onlyChineseEnglish" = "Only Chinese ↔ English translation is supported, and this text is neither.";
 "recognition.copyTranslation" = "Copy Translation";
 "toolbar.recognize" = "Recognize Text";
 "toolbar.redact" = "Auto Redact";

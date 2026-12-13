@@ -181,9 +181,9 @@
 "settings.capture.colorFormat" = "取色格式";
 "settings.capture.colorFormatHint" = "取色、框选时按 C 复制这种格式；按着 ⇧ 复制另一种。";
 "settings.recognition.target" = "翻译成";
-"settings.recognition.targetHint" = "自动：原文主要是中文就译成英文，否则译成中文。";
+"settings.recognition.targetHint" = "只做中英互译。自动：原文是中文就译成英文，是英文就译成中文。";
 "settings.recognition.targetAuto" = "自动";
-"settings.recognition.footer" = "识别文字和翻译都用系统自带的，不联网上传。第一次翻译某种语言时，系统会提示下载语言包。";
+"settings.recognition.footer" = "识别文字和翻译都用系统自带的，不联网上传。翻译只用中文和英文两个语言包，第一次翻译时系统会提示下载。";
 "settings.recognition.redact" = "自动打码";
 "settings.recognition.redactHint" = "截图工具条上点「自动打码」时，找出下面这几类文字盖上马赛克。";
 "redact.kind.email" = "邮箱";
@@ -208,6 +208,7 @@
 "recognition.copiedTranslation" = "已复制译文";
 "recognition.translating" = "正在翻译…";
 "recognition.translateFailed" = "翻译失败：%@";
+"recognition.onlyChineseEnglish" = "只支持中文和英文互译，这段文字不是中文或英文。";
 "recognition.copyTranslation" = "复制译文";
 "toolbar.recognize" = "识别文字";
 "toolbar.redact" = "自动打码";

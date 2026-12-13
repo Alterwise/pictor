@@ -71,19 +71,51 @@ public enum TextLayout {
 }
 
 /// 翻译方向：原文主要是中文就译成英文，否则译成中文。
+/// 一次翻译的原文语言和目标语言。
+public struct TranslationPair: Equatable, Sendable {
+    public var source: String
+    public var target: String
+
+    public init(source: String, target: String) {
+        self.source = source
+        self.target = target
+    }
+}
+
+/// 只做中文和英文互译，系统只需要这两个语言包。
 public enum TranslationDirection {
-    public static func target(for text: String) -> String {
-        var han = 0, latin = 0, kana = 0
+    public static let chinese = "zh-Hans"
+    public static let english = "en"
+
+    /// 设置和面板里能选的目标语言。
+    public static func isSupportedTarget(_ language: String?) -> Bool {
+        language == chinese || language == english
+    }
+
+    /// 原文主要是中文就译成英文，否则译成中文。原文语言也写死成中文或英文，
+    /// 不交给系统自动判断：繁体按中文处理，法文等西文按英文处理，系统就不会提示下载别的语言包。
+    /// 有日文假名、韩文，或者大部分是别的文字（俄文等），或者没有中英文字母，返回 nil，不翻译。
+    /// target 是选定的目标语言，只认中文和英文，别的值当成自动。
+    public static func pair(for text: String, target: String? = nil) -> TranslationPair? {
+        var han = 0, latin = 0, other = 0
         for scalar in text.unicodeScalars {
             switch scalar.value {
-            case 0x3040...0x30FF: kana += 1
-            case 0x3400...0x4DBF, 0x4E00...0x9FFF: han += 1
+            case 0x3040...0x30FF, 0x31F0...0x31FF, 0x1100...0x11FF, 0x3130...0x318F, 0xAC00...0xD7AF:
+                return nil
+            case 0x3400...0x4DBF, 0x4E00...0x9FFF, 0xF900...0xFAFF: han += 1
             case 0x41...0x5A, 0x61...0x7A: latin += 1
-            default: break
+            default:
+                if scalar.properties.isAlphabetic { other += 1 }
             }
         }
-        if kana > 0 { return "zh-Hans" }
-        return han > 0 && han * 2 >= latin ? "en" : "zh-Hans"
+        guard han + latin > 0, other <= han + latin else { return nil }
+        let goal: String
+        if let target, isSupportedTarget(target) {
+            goal = target
+        } else {
+            goal = han > 0 && han * 2 >= latin ? english : chinese
+        }
+        return TranslationPair(source: goal == english ? chinese : english, target: goal)
     }
 }
 

@@ -112,11 +112,43 @@ struct TextLayoutTests {
 }
 
 struct TranslationDirectionTests {
-    @Test func chineseGoesToEnglishAndOthersToChinese() {
-        #expect(TranslationDirection.target(for: "这是一个截图工具") == "en")
-        #expect(TranslationDirection.target(for: "This is a screenshot tool") == "zh-Hans")
-        #expect(TranslationDirection.target(for: "设置 Settings 页面") == "en")
-        #expect(TranslationDirection.target(for: "スクリーンショット") == "zh-Hans")
+    private func pair(_ source: String, _ target: String) -> TranslationPair {
+        TranslationPair(source: source, target: target)
+    }
+
+    @Test func chineseGoesToEnglishAndEnglishToChinese() {
+        #expect(TranslationDirection.pair(for: "这是一个截图工具") == pair("zh-Hans", "en"))
+        #expect(TranslationDirection.pair(for: "This is a screenshot tool") == pair("en", "zh-Hans"))
+        #expect(TranslationDirection.pair(for: "设置 Settings 页面") == pair("zh-Hans", "en"))
+    }
+
+    @Test func traditionalChineseUsesTheSimplifiedPack() {
+        #expect(TranslationDirection.pair(for: "這是一個截圖工具") == pair("zh-Hans", "en"))
+    }
+
+    @Test func otherLatinLanguagesUseTheEnglishPack() {
+        #expect(TranslationDirection.pair(for: "Bonjour le monde, café crème") == pair("en", "zh-Hans"))
+    }
+
+    @Test func otherScriptsAreNotTranslated() {
+        #expect(TranslationDirection.pair(for: "スクリーンショット") == nil)
+        #expect(TranslationDirection.pair(for: "画面を撮影する") == nil)
+        #expect(TranslationDirection.pair(for: "스크린샷 도구") == nil)
+        #expect(TranslationDirection.pair(for: "Привет, мир") == nil)
+        #expect(TranslationDirection.pair(for: "2026-12-13 22:50") == nil)
+        #expect(TranslationDirection.pair(for: "   ") == nil)
+    }
+
+    @Test func chosenTargetDecidesTheDirection() {
+        #expect(TranslationDirection.pair(for: "设置 Settings 页面", target: "zh-Hans") == pair("en", "zh-Hans"))
+        #expect(TranslationDirection.pair(for: "This is a test", target: "en") == pair("zh-Hans", "en"))
+    }
+
+    @Test func unknownTargetMeansAutomatic() {
+        #expect(TranslationDirection.pair(for: "这是一个截图工具", target: "ja") == pair("zh-Hans", "en"))
+        #expect(TranslationDirection.isSupportedTarget("zh-Hans"))
+        #expect(TranslationDirection.isSupportedTarget("en"))
+        #expect(!TranslationDirection.isSupportedTarget("ja"))
     }
 }
 
