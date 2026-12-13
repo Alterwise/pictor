@@ -1,0 +1,173 @@
+/* Menu */
+"group.capture" = "Capture";
+"group.record" = "Record";
+"group.tools" = "Tools";
+"menu.needsPermission" = "Screen Recording Permission Needed…";
+"menu.phase" = "Stage %d";
+"menu.settings" = "Settings…";
+"menu.about" = "About Pictor";
+"menu.quit" = "Quit Pictor";
+
+/* Actions */
+"action.areaCapture" = "Capture Area";
+"action.windowCapture" = "Capture Window";
+"action.lastRegionCapture" = "Capture Previous Area";
+"action.presetCapture" = "Capture Preset Size";
+"action.quickCapture" = "Quick Capture";
+"action.frameCapture" = "Capture with Frame";
+"action.delayedCapture" = "Capture with Delay";
+"action.scrollCapture" = "Scrolling Capture";
+"action.colorPicker" = "Pick Color";
+"action.recordScreen" = "Record Screen";
+"action.pauseRecording" = "Pause / Resume Recording";
+"action.recordAudio" = "Record Audio";
+"action.recognizeText" = "Recognize Text";
+"action.translate" = "Translate";
+"action.pinClipboard" = "Pin Clipboard to Screen";
+"action.togglePins" = "Hide / Show All Pins";
+"action.history" = "Capture History";
+"action.screenAnnotate" = "Draw on Screen";
+
+/* Tools */
+"tool.rectangle" = "Rectangle";
+"tool.ellipse" = "Ellipse";
+"tool.arrow" = "Arrow";
+"tool.line" = "Line";
+"tool.pen" = "Pen";
+"tool.highlighter" = "Highlighter";
+"tool.text" = "Text";
+"tool.counter" = "Counter";
+"tool.mosaic" = "Pixelate";
+"tool.blur" = "Blur";
+"tool.magnifier" = "Magnifier";
+"tool.spotlight" = "Spotlight";
+"tool.crop" = "Crop";
+"tool.measure" = "Measure";
+
+/* Toolbar */
+"toolbar.undo" = "Undo  ⌘Z";
+"toolbar.redo" = "Redo  ⇧⌘Z";
+"toolbar.pin" = "Pin to Screen  ⌘P";
+"toolbar.saveAs" = "Save As…  ⌘S";
+"toolbar.copy" = "Copy Only  ⌘C";
+"toolbar.cancel" = "Cancel  Esc";
+"toolbar.done" = "Done: Copy and Save  ↩";
+"toolbar.customColor" = "Custom Color";
+"toolbar.lineWidth" = "Line Width";
+"toolbar.fontSize" = "Font Size";
+"toolbar.fill" = "Fill";
+"toolbar.box" = "Box";
+"toolbar.brush" = "Brush";
+"toolbar.measureLine" = "Line";
+"toolbar.measureRect" = "Box";
+
+/* After capture */
+"thumbnail.label" = "New capture. Drag it anywhere, or click to edit.";
+"saveAs.format" = "Format:";
+"error.saveFailed" = "The image couldn’t be saved";
+"common.cancel" = "Cancel";
+
+/* Pins */
+"pin.label" = "Pinned image";
+"pin.copy" = "Copy";
+"pin.save" = "Save As…";
+"pin.edit" = "Edit";
+"pin.opacity" = "Opacity";
+"pin.actualSize" = "Actual Size";
+"pin.close" = "Close";
+"pin.closeAll" = "Close All Pins";
+
+/* Welcome */
+"onboarding.windowTitle" = "Welcome to Pictor";
+"onboarding.title" = "Welcome to Pictor";
+"onboarding.subtitle" = "Capture, annotate and pin from your menu bar.";
+"onboarding.why" = "To capture what’s on your screen, Pictor needs the Screen & System Audio Recording permission. It only captures when you press a shortcut or use the menu, and images stay on your Mac.";
+"onboarding.step1" = "Click “Open System Settings” below.";
+"onboarding.step2" = "In Privacy & Security › Screen & System Audio Recording, turn on Pictor.";
+"onboarding.step3" = "Come back here. When you see “Ready”, you’re all set.";
+"onboarding.waiting" = "Waiting for permission…";
+"onboarding.relaunch" = "Reopen Pictor";
+"onboarding.relaunchHint" = "If the switch is on but this still says waiting, reopen Pictor once.";
+"onboarding.ready" = "Ready";
+"onboarding.readyDetail" = "Press ⌃A to capture an area, or click Pictor in the menu bar.";
+"onboarding.openSettings" = "Open System Settings";
+"onboarding.later" = "Later";
+"onboarding.done" = "Get Started";
+
+/* Settings */
+"settings.tab.general" = "General";
+"settings.tab.shortcuts" = "Shortcuts";
+"settings.tab.capture" = "Capture";
+"settings.tab.output" = "Saving";
+"settings.tab.permissions" = "Permissions";
+"settings.tab.about" = "About";
+"settings.seconds" = "%d s";
+
+"settings.general.language" = "Language";
+"settings.general.languageHint" = "Takes effect right away.";
+"settings.general.languageSystem" = "System";
+"settings.general.launchAtLogin" = "Open at Login";
+"settings.general.launchAtLoginHint" = "Show Pictor in the menu bar after you log in.";
+"settings.general.afterCapture" = "After Capturing";
+"settings.general.thumbnail" = "Show Thumbnail in Corner";
+"settings.general.thumbnailHint" = "Drag it into another app, or click to edit.";
+"settings.general.thumbnailSeconds" = "Thumbnail Stays For";
+"settings.general.shutter" = "Shutter Sound";
+"settings.general.shutterHint" = "Play a shutter sound when a capture is done.";
+
+"settings.shortcuts.hint" = "Click a field and press a new shortcut. Press Delete to clear it.";
+"settings.shortcuts.reset" = "Restore Defaults";
+"settings.shortcuts.clear" = "Clear";
+"settings.shortcuts.none" = "None";
+"settings.shortcuts.recording" = "Type Shortcut…";
+"settings.shortcuts.conflict" = "%@ is already used for “%@”.";
+"settings.shortcuts.reservedInput" = "%@ switches input sources and can’t be used.";
+"settings.shortcuts.reservedSpotlight" = "%@ opens Spotlight and can’t be used.";
+"settings.shortcuts.reservedScreenshot" = "%@ is the built-in screenshot shortcut and can’t be used.";
+"settings.shortcuts.reservedApp" = "Shortcuts with only ⌘ (%@) belong to apps and can’t be used.";
+
+"settings.capture.shadow" = "Window Shadow";
+"settings.capture.shadowHint" = "Keep the window shadow like the built-in screenshot tool, with a transparent background.";
+"settings.capture.magnifier" = "Magnifier While Selecting";
+"settings.capture.magnifierHint" = "Shows pixels and the color value next to the pointer. Press C to copy the color.";
+"settings.capture.measure" = "Include Measurements in Image";
+"settings.capture.measureHint" = "When off, measurements only show on screen, not in the saved image.";
+"settings.capture.presets" = "Preset Sizes";
+"settings.capture.presetsHint" = "Sizes offered by ⌃G, in image pixels. Press Tab for the next size or 1–9 to pick one.";
+"settings.capture.width" = "Width";
+"settings.capture.height" = "Height";
+"settings.capture.pixels" = "pixels, then click +";
+
+"settings.output.folder" = "Save Location";
+"settings.output.folderHint" = "Finished captures are saved here automatically.";
+"settings.output.choose" = "Choose…";
+"settings.output.open" = "Open in Finder";
+"settings.output.format" = "Format";
+"settings.output.formatHint" = "PNG is lossless. JPG and HEIC are smaller.";
+"settings.output.quality" = "JPG / HEIC Quality";
+"settings.output.cleanSection" = "Cleanup";
+"settings.output.clean" = "Clean Up Old Files";
+"settings.output.cleanHint" = "Moves files older than the chosen age to the Trash, where you can restore them.";
+"settings.output.cleanNow" = "Clean Up…";
+"settings.output.cleanNone" = "Nothing to clean up.";
+"settings.output.cleanConfirm" = "Move %d files older than %d days to the Trash?";
+"settings.output.cleanConfirmDetail" = "You can restore them from the Trash.";
+"settings.output.cleanMove" = "Move to Trash";
+"settings.output.cleanDone" = "Moved %d files to the Trash.";
+"settings.output.autoClean" = "Clean Up Automatically";
+"settings.output.autoCleanHint" = "Files older than the kept days move to the Trash automatically.";
+"settings.output.keep" = "Keep";
+"settings.output.days" = "%d days";
+
+"permission.screen" = "Screen & System Audio Recording";
+"permission.screenHint" = "Needed to capture, record, pick colors and recognize text.";
+"permission.granted" = "Allowed";
+"permission.open" = "Open Settings";
+"permission.footer" = "You turn on every permission yourself in System Settings › Privacy & Security. Updating Pictor keeps them.";
+
+"settings.about.version" = "Version %@";
+"settings.about.contact" = "Contact";
+"settings.about.x" = "X";
+"settings.about.wechat" = "WeChat";
+"settings.about.wechatHint" = "Scan to add on WeChat";
+"settings.about.license" = "License";

@@ -1,0 +1,173 @@
+/* 菜单 */
+"group.capture" = "截图";
+"group.record" = "录制";
+"group.tools" = "工具";
+"menu.needsPermission" = "需要录屏权限…";
+"menu.phase" = "第 %d 期";
+"menu.settings" = "设置…";
+"menu.about" = "关于 Pictor";
+"menu.quit" = "退出 Pictor";
+
+/* 功能 */
+"action.areaCapture" = "区域截图";
+"action.windowCapture" = "窗口截图";
+"action.lastRegionCapture" = "上次区域截图";
+"action.presetCapture" = "预设尺寸截图";
+"action.quickCapture" = "快速截图";
+"action.frameCapture" = "带壳截图";
+"action.delayedCapture" = "延时截图";
+"action.scrollCapture" = "滚动长截图";
+"action.colorPicker" = "取色";
+"action.recordScreen" = "录屏";
+"action.pauseRecording" = "暂停 / 继续录屏";
+"action.recordAudio" = "录音";
+"action.recognizeText" = "识别文字";
+"action.translate" = "翻译";
+"action.pinClipboard" = "把剪贴板钉到屏幕";
+"action.togglePins" = "隐藏 / 显示所有贴图";
+"action.history" = "截图历史";
+"action.screenAnnotate" = "屏幕标注";
+
+/* 标注工具 */
+"tool.rectangle" = "方框";
+"tool.ellipse" = "椭圆";
+"tool.arrow" = "箭头";
+"tool.line" = "直线";
+"tool.pen" = "画笔";
+"tool.highlighter" = "高亮笔";
+"tool.text" = "文字";
+"tool.counter" = "序号";
+"tool.mosaic" = "马赛克";
+"tool.blur" = "模糊";
+"tool.magnifier" = "放大镜";
+"tool.spotlight" = "聚光灯";
+"tool.crop" = "裁剪";
+"tool.measure" = "测量";
+
+/* 工具条 */
+"toolbar.undo" = "撤销  ⌘Z";
+"toolbar.redo" = "重做  ⇧⌘Z";
+"toolbar.pin" = "钉到屏幕  ⌘P";
+"toolbar.saveAs" = "另存为…  ⌘S";
+"toolbar.copy" = "只复制  ⌘C";
+"toolbar.cancel" = "取消  Esc";
+"toolbar.done" = "完成：复制并保存  ↩";
+"toolbar.customColor" = "自选颜色";
+"toolbar.lineWidth" = "粗细";
+"toolbar.fontSize" = "字号";
+"toolbar.fill" = "填充";
+"toolbar.box" = "拖框";
+"toolbar.brush" = "画笔";
+"toolbar.measureLine" = "量线";
+"toolbar.measureRect" = "量框";
+
+/* 截完 */
+"thumbnail.label" = "刚截的图，拖出去使用，点一下重新编辑";
+"saveAs.format" = "格式：";
+"error.saveFailed" = "图片没能保存";
+"common.cancel" = "取消";
+
+/* 贴图 */
+"pin.label" = "贴图";
+"pin.copy" = "复制";
+"pin.save" = "另存为…";
+"pin.edit" = "重新编辑";
+"pin.opacity" = "透明度";
+"pin.actualSize" = "原始大小";
+"pin.close" = "关闭";
+"pin.closeAll" = "关闭全部贴图";
+
+/* 欢迎页 */
+"onboarding.windowTitle" = "欢迎使用 Pictor";
+"onboarding.title" = "欢迎使用 Pictor";
+"onboarding.subtitle" = "截图、标注、贴图，一个菜单栏小工具搞定。";
+"onboarding.why" = "Pictor 要截下屏幕上的内容，需要你在系统设置里给它「录屏与系统录音」权限。它只在你按快捷键或点菜单时截图，图只存在你自己的电脑上。";
+"onboarding.step1" = "点下面的「打开系统设置」。";
+"onboarding.step2" = "在「隐私与安全性 › 录屏与系统录音」里找到 Pictor，打开开关。";
+"onboarding.step3" = "回到这里，看到「已就绪」就能用了。";
+"onboarding.waiting" = "等待授权…";
+"onboarding.relaunch" = "重新打开 Pictor";
+"onboarding.relaunchHint" = "开关已经打开但这里还在等，就重新打开一次 Pictor。";
+"onboarding.ready" = "已就绪";
+"onboarding.readyDetail" = "按 ⌃A 区域截图，或点菜单栏里的 Pictor 图标。";
+"onboarding.openSettings" = "打开系统设置";
+"onboarding.later" = "稍后";
+"onboarding.done" = "开始使用";
+
+/* 设置 */
+"settings.tab.general" = "通用";
+"settings.tab.shortcuts" = "快捷键";
+"settings.tab.capture" = "截图";
+"settings.tab.output" = "保存";
+"settings.tab.permissions" = "权限";
+"settings.tab.about" = "关于";
+"settings.seconds" = "%d 秒";
+
+"settings.general.language" = "界面语言";
+"settings.general.languageHint" = "切换后马上生效。";
+"settings.general.languageSystem" = "跟随系统";
+"settings.general.launchAtLogin" = "开机自动启动";
+"settings.general.launchAtLoginHint" = "登录电脑后自动在菜单栏出现。";
+"settings.general.afterCapture" = "截完之后";
+"settings.general.thumbnail" = "在屏幕角落显示缩略图";
+"settings.general.thumbnailHint" = "可以直接拖进别的 App，点一下重新编辑。";
+"settings.general.thumbnailSeconds" = "缩略图停留";
+"settings.general.shutter" = "快门声";
+"settings.general.shutterHint" = "截图完成时放一声快门。";
+
+"settings.shortcuts.hint" = "点格子后按下新的组合键；按删除键清空。";
+"settings.shortcuts.reset" = "恢复默认";
+"settings.shortcuts.clear" = "清空";
+"settings.shortcuts.none" = "未设置";
+"settings.shortcuts.recording" = "请按快捷键…";
+"settings.shortcuts.conflict" = "%@ 已经给了「%@」。";
+"settings.shortcuts.reservedInput" = "%@ 是系统切换输入法的键，不能用。";
+"settings.shortcuts.reservedSpotlight" = "%@ 是 Spotlight 的键，不能用。";
+"settings.shortcuts.reservedScreenshot" = "%@ 是系统自带截图的键，不能用。";
+"settings.shortcuts.reservedApp" = "只带 ⌘ 的组合（%@）是各 App 自己的常用键，不能用。";
+
+"settings.capture.shadow" = "窗口截图带阴影";
+"settings.capture.shadowHint" = "和系统截图一样带上窗口阴影，阴影外是透明的。";
+"settings.capture.magnifier" = "框选时显示放大镜";
+"settings.capture.magnifierHint" = "鼠标旁边放大显示像素和颜色值，按 C 复制颜色。";
+"settings.capture.measure" = "测量标记画进图里";
+"settings.capture.measureHint" = "关掉时测量只在屏幕上显示，不出现在保存的图里。";
+"settings.capture.presets" = "预设尺寸";
+"settings.capture.presetsHint" = "按 ⌃G 时可选的截图尺寸（图片像素）。截图时按 Tab 换下一个，按 1～9 直接选。";
+"settings.capture.width" = "宽";
+"settings.capture.height" = "高";
+"settings.capture.pixels" = "像素，填好后点 +";
+
+"settings.output.folder" = "保存位置";
+"settings.output.folderHint" = "完成截图时自动存到这里。";
+"settings.output.choose" = "选择…";
+"settings.output.open" = "在 Finder 中打开";
+"settings.output.format" = "格式";
+"settings.output.formatHint" = "PNG 不失真；JPG、HEIC 文件更小。";
+"settings.output.quality" = "JPG / HEIC 质量";
+"settings.output.cleanSection" = "清理";
+"settings.output.clean" = "清理旧文件";
+"settings.output.cleanHint" = "把早于所选天数的文件移到废纸篓，能找回。";
+"settings.output.cleanNow" = "清理…";
+"settings.output.cleanNone" = "没有需要清理的文件。";
+"settings.output.cleanConfirm" = "把 %d 个早于 %d 天的文件移到废纸篓？";
+"settings.output.cleanConfirmDetail" = "移到废纸篓的文件可以在废纸篓里找回。";
+"settings.output.cleanMove" = "移到废纸篓";
+"settings.output.cleanDone" = "已移到废纸篓 %d 个文件。";
+"settings.output.autoClean" = "自动清理";
+"settings.output.autoCleanHint" = "打开后，超过保留天数的文件会自动移到废纸篓。";
+"settings.output.keep" = "保留";
+"settings.output.days" = "%d 天";
+
+"permission.screen" = "录屏与系统录音";
+"permission.screenHint" = "截图、录屏、取色、识别文字都要用。";
+"permission.granted" = "已允许";
+"permission.open" = "去设置";
+"permission.footer" = "权限都由你自己在「系统设置 › 隐私与安全性」里打开。Pictor 更新后不用重新授权。";
+
+"settings.about.version" = "版本 %@";
+"settings.about.contact" = "联系作者";
+"settings.about.x" = "X";
+"settings.about.wechat" = "微信";
+"settings.about.wechatHint" = "扫码加微信";
+"settings.about.license" = "许可证";

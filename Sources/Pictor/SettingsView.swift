@@ -1,0 +1,509 @@
+import AppKit
+import SwiftUI
+import PictorCore
+
+/// 设置窗口的各页。窗口顶上的工具栏里一页一个图标，跟系统自带 App 的设置窗口一样。
+enum SettingsTab: String, CaseIterable {
+    case general, shortcuts, capture, output, permissions, about
+
+    var title: String { L10n.text("settings.tab.\(rawValue)") }
+
+    var symbol: String {
+        switch self {
+        case .general: return "gearshape"
+        case .shortcuts: return "keyboard"
+        case .capture: return "viewfinder"
+        case .output: return "square.and.arrow.down"
+        case .permissions: return "hand.raised"
+        case .about: return "info.circle"
+        }
+    }
+
+    /// 这一页的内容大小（不含工具栏）。切换页面时窗口跟着变高变矮。
+    var contentSize: NSSize {
+        switch self {
+        case .general: return NSSize(width: 640, height: 400)
+        case .shortcuts: return NSSize(width: 640, height: 640)
+        case .capture: return NSSize(width: 640, height: 470)
+        case .output: return NSSize(width: 640, height: 480)
+        case .permissions: return NSSize(width: 640, height: 300)
+        case .about: return NSSize(width: 640, height: 600)
+        }
+    }
+}
+
+/// 各页共用的东西。
+struct SettingsContext {
+    let settings: AppSettings
+    let permission: ScreenPermission
+    let onRecordingChanged: (Bool) -> Void
+}
+
+/// 一页设置的内容。
+struct SettingsPane: View {
+    let tab: SettingsTab
+    let context: SettingsContext
+
+    var body: some View {
+        content
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    @ViewBuilder private var content: some View {
+        let settings = context.settings
+        switch tab {
+        case .general: GeneralSettings(settings: settings)
+        case .shortcuts: ShortcutSettings(settings: settings, onRecordingChanged: context.onRecordingChanged)
+        case .capture: CaptureSettings(settings: settings)
+        case .output: OutputSettings(settings: settings)
+        case .permissions: PermissionSettings(permission: context.permission)
+        case .about: AboutSettings()
+        }
+    }
+}
+
+// MARK: - 通用
+
+private struct GeneralSettings: View {
+    @Bindable var settings: AppSettings
+    @State private var launchAtLogin = LoginItem.isEnabled
+    @State private var loginError: String?
+
+    var body: some View {
+        Form {
+            Section {
+                Picker(selection: $settings.language) {
+                    Text(L10n.text("settings.general.languageSystem")).tag(AppLanguage.system)
+                    Text("中文").tag(AppLanguage.chinese)
+                    Text("English").tag(AppLanguage.english)
+                } label: {
+                    SettingLabel(title: L10n.text("settings.general.language"), detail: L10n.text("settings.general.languageHint"))
+                }
+                Toggle(isOn: $launchAtLogin) {
+                    SettingLabel(title: L10n.text("settings.general.launchAtLogin"),
+                                 detail: loginError ?? L10n.text("settings.general.launchAtLoginHint"))
+                }
+                .onChange(of: launchAtLogin) { _, newValue in
+                    do {
+                        try LoginItem.setEnabled(newValue)
+                        loginError = nil
+                    } catch {
+                        loginError = error.localizedDescription
+                        launchAtLogin = LoginItem.isEnabled
+                    }
+                }
+            }
+            Section(L10n.text("settings.general.afterCapture")) {
+                Toggle(isOn: $settings.thumbnailEnabled) {
+                    SettingLabel(title: L10n.text("settings.general.thumbnail"), detail: L10n.text("settings.general.thumbnailHint"))
+                }
+                LabeledContent {
+                    ValueSlider(value: $settings.thumbnailSeconds, range: 2...15) { L10n.format("settings.seconds", Int($0)) }
+                } label: {
+                    SettingLabel(title: L10n.text("settings.general.thumbnailSeconds"))
+                }
+                .disabled(!settings.thumbnailEnabled)
+                Toggle(isOn: $settings.shutterSound) {
+                    SettingLabel(title: L10n.text("settings.general.shutter"), detail: L10n.text("settings.general.shutterHint"))
+                }
+            }
+        }
+        .formStyle(.grouped)
+    }
+}
+
+// MARK: - 快捷键
+
+private struct ShortcutSettings: View {
+    @Bindable var settings: AppSettings
+    let onRecordingChanged: (Bool) -> Void
+    @State private var message: String?
+
+    var body: some View {
+        Form {
+            ForEach(MenuGroup.allCases, id: \.self) { group in
+                Section(group.title) {
+                    ForEach(group.actions, id: \.self) { action in
+                        row(action)
+                    }
+                }
+            }
+            Section {
+                HStack {
+                    Text(message ?? L10n.text("settings.shortcuts.hint"))
+                        .font(.subheadline)
+                        .foregroundStyle(message == nil ? Color.secondary : Color.red)
+                    Spacer()
+                    Button(L10n.text("settings.shortcuts.reset")) {
+                        settings.resetShortcuts()
+                        message = nil
+                    }
+                }
+            }
+        }
+        .formStyle(.grouped)
+    }
+
+    @ViewBuilder private func row(_ action: HotkeyAction) -> some View {
+        LabeledContent {
+            if action.isAvailable {
+                ShortcutRecorder(combo: settings.shortcuts[action], onRecordingChanged: onRecordingChanged,
+                                 onRecord: { combo in assign(combo, to: action) },
+                                 onClear: {
+                                     var map = settings.shortcuts
+                                     map.clear(action)
+                                     settings.shortcuts = map
+                                 })
+            } else {
+                HStack(spacing: 8) {
+                    Text(settings.shortcuts[action].map(KeyComboFormatter.string(for:)) ?? "—")
+                        .foregroundStyle(.tertiary)
+                    Text(L10n.format("menu.phase", action.phase))
+                        .font(.caption)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 1)
+                        .background(Capsule().fill(.quaternary))
+                        .foregroundStyle(.secondary)
+                }
+            }
+        } label: {
+            Label {
+                Text(action.title)
+            } icon: {
+                Image(systemName: action.symbol).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func assign(_ combo: KeyCombo, to action: HotkeyAction) {
+        var map = settings.shortcuts
+        switch map.assign(combo, to: action) {
+        case .assigned:
+            settings.shortcuts = map
+            message = nil
+        case let .conflict(owner):
+            message = L10n.format("settings.shortcuts.conflict", KeyComboFormatter.string(for: combo), owner.title)
+        case let .reserved(reason):
+            let key: String
+            switch reason {
+            case .inputSource: key = "settings.shortcuts.reservedInput"
+            case .spotlight: key = "settings.shortcuts.reservedSpotlight"
+            case .systemScreenshot: key = "settings.shortcuts.reservedScreenshot"
+            case .appEditing: key = "settings.shortcuts.reservedApp"
+            }
+            message = L10n.format(key, KeyComboFormatter.string(for: combo))
+        }
+    }
+}
+
+// MARK: - 截图
+
+private struct CaptureSettings: View {
+    @Bindable var settings: AppSettings
+    @State private var selection: Int?
+    @State private var newWidth = ""
+    @State private var newHeight = ""
+
+    var body: some View {
+        Form {
+            Section {
+                Toggle(isOn: $settings.windowShadow) {
+                    SettingLabel(title: L10n.text("settings.capture.shadow"), detail: L10n.text("settings.capture.shadowHint"))
+                }
+                Toggle(isOn: $settings.magnifier) {
+                    SettingLabel(title: L10n.text("settings.capture.magnifier"), detail: L10n.text("settings.capture.magnifierHint"))
+                }
+                Toggle(isOn: $settings.measureInExport) {
+                    SettingLabel(title: L10n.text("settings.capture.measure"), detail: L10n.text("settings.capture.measureHint"))
+                }
+            }
+            Section {
+                ListBox(canRemove: selection != nil, onRemove: removeSelected, addControl: {
+                    ListAddButton(action: addSize)
+                }) {
+                    List(selection: $selection) {
+                        ForEach(Array(settings.presetSizes.enumerated()), id: \.offset) { index, size in
+                            HStack {
+                                Text("\(Int(size.width)) × \(Int(size.height))").monospacedDigit()
+                                Spacer()
+                                Text(index < 9 ? "\(index + 1)" : "").foregroundStyle(.tertiary)
+                            }
+                            .tag(index)
+                        }
+                        .onMove { from, to in settings.presetSizes.move(fromOffsets: from, toOffset: to) }
+                    }
+                    .listStyle(.inset)
+                    .frame(height: 130)
+                }
+                HStack {
+                    TextField(L10n.text("settings.capture.width"), text: $newWidth).frame(width: 80)
+                    Text("×")
+                    TextField(L10n.text("settings.capture.height"), text: $newHeight).frame(width: 80)
+                    Text(L10n.text("settings.capture.pixels")).foregroundStyle(.secondary)
+                    Spacer()
+                }
+            } header: {
+                SettingLabel(title: L10n.text("settings.capture.presets"), detail: L10n.text("settings.capture.presetsHint"))
+            }
+        }
+        .formStyle(.grouped)
+    }
+
+    private func addSize() {
+        guard let w = Int(newWidth), let h = Int(newHeight), (16...20000).contains(w), (16...20000).contains(h) else {
+            NSSound.beep()
+            return
+        }
+        settings.presetSizes.append(CGSize(width: w, height: h))
+        newWidth = ""
+        newHeight = ""
+    }
+
+    private func removeSelected() {
+        guard let selection, settings.presetSizes.indices.contains(selection) else { return }
+        settings.presetSizes.remove(at: selection)
+        self.selection = nil
+    }
+}
+
+// MARK: - 保存
+
+private struct OutputSettings: View {
+    @Bindable var settings: AppSettings
+    @State private var cleanDays = 30
+    @State private var cleanMessage: String?
+
+    var body: some View {
+        Form {
+            Section {
+                LabeledContent {
+                    HStack {
+                        Text(settings.saveFolder.path.replacingOccurrences(of: NSHomeDirectory(), with: "~"))
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                            .foregroundStyle(.secondary)
+                        Button(L10n.text("settings.output.choose"), action: chooseFolder)
+                        Button {
+                            try? FileManager.default.createDirectory(at: settings.saveFolder, withIntermediateDirectories: true)
+                            NSWorkspace.shared.open(settings.saveFolder)
+                        } label: {
+                            Image(systemName: "arrow.up.forward.app")
+                        }
+                        .help(L10n.text("settings.output.open"))
+                    }
+                } label: {
+                    SettingLabel(title: L10n.text("settings.output.folder"), detail: L10n.text("settings.output.folderHint"))
+                }
+                Picker(selection: $settings.format) {
+                    Text("PNG").tag(ImageFormat.png)
+                    Text("JPG").tag(ImageFormat.jpg)
+                    Text("HEIC").tag(ImageFormat.heic)
+                } label: {
+                    SettingLabel(title: L10n.text("settings.output.format"), detail: L10n.text("settings.output.formatHint"))
+                }
+                LabeledContent {
+                    ValueSlider(value: $settings.jpegQuality, range: 0.5...1, step: 0.05) { "\(Int(($0 * 100).rounded()))%" }
+                } label: {
+                    SettingLabel(title: L10n.text("settings.output.quality"))
+                }
+                .disabled(settings.format == .png)
+            }
+            Section(L10n.text("settings.output.cleanSection")) {
+                LabeledContent {
+                    HStack {
+                        Picker("", selection: $cleanDays) {
+                            ForEach([7, 30, 90, 365], id: \.self) { Text(L10n.format("settings.output.days", $0)).tag($0) }
+                        }
+                        .labelsHidden()
+                        .frame(width: 110)
+                        Button(L10n.text("settings.output.cleanNow"), action: cleanNow)
+                    }
+                } label: {
+                    SettingLabel(title: L10n.text("settings.output.clean"), detail: cleanMessage ?? L10n.text("settings.output.cleanHint"))
+                }
+                Toggle(isOn: $settings.autoCleanEnabled) {
+                    SettingLabel(title: L10n.text("settings.output.autoClean"), detail: L10n.text("settings.output.autoCleanHint"))
+                }
+                Picker(selection: $settings.autoCleanDays) {
+                    ForEach([7, 30, 90], id: \.self) { Text(L10n.format("settings.output.days", $0)).tag($0) }
+                } label: {
+                    SettingLabel(title: L10n.text("settings.output.keep"))
+                }
+                .disabled(!settings.autoCleanEnabled)
+            }
+        }
+        .formStyle(.grouped)
+    }
+
+    private func chooseFolder() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.canCreateDirectories = true
+        panel.directoryURL = settings.saveFolder
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        settings.saveFolder = url
+    }
+
+    private func cleanNow() {
+        let files = Cleaner.files(in: settings.saveFolder, olderThan: cleanDays)
+        guard !files.isEmpty else {
+            cleanMessage = L10n.text("settings.output.cleanNone")
+            return
+        }
+        let alert = NSAlert()
+        alert.messageText = L10n.format("settings.output.cleanConfirm", files.count, cleanDays)
+        alert.informativeText = L10n.text("settings.output.cleanConfirmDetail")
+        alert.addButton(withTitle: L10n.text("settings.output.cleanMove"))
+        alert.addButton(withTitle: L10n.text("common.cancel"))
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        let moved = Cleaner.trash(files)
+        cleanMessage = L10n.format("settings.output.cleanDone", moved)
+    }
+}
+
+/// 把「图片/Pictor」里早于 N 天的文件移到废纸篓（能找回）。
+enum Cleaner {
+    static func files(in folder: URL, olderThan days: Int, now: Date = Date()) -> [URL] {
+        let keys: [URLResourceKey] = [.contentModificationDateKey, .isRegularFileKey]
+        guard let enumerator = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: keys,
+                                                              options: [.skipsHiddenFiles]) else { return [] }
+        let stored: [StoredFile] = enumerator.compactMap { $0 as? URL }.compactMap { url in
+            guard let values = try? url.resourceValues(forKeys: Set(keys)), values.isRegularFile == true,
+                  let date = values.contentModificationDate else { return nil }
+            return StoredFile(path: url.path, modified: date)
+        }
+        return Retention.expired(stored, keepingDays: days, now: now).map { URL(fileURLWithPath: $0.path) }
+    }
+
+    @discardableResult
+    static func trash(_ files: [URL]) -> Int {
+        files.reduce(0) { count, url in
+            (try? FileManager.default.trashItem(at: url, resultingItemURL: nil)) != nil ? count + 1 : count
+        }
+    }
+}
+
+// MARK: - 权限
+
+private struct PermissionSettings: View {
+    let permission: ScreenPermission
+
+    var body: some View {
+        Form {
+            Section {
+                row(title: L10n.text("permission.screen"), detail: L10n.text("permission.screenHint"), granted: permission.isGranted) {
+                    permission.request()
+                    permission.openSystemSettings()
+                }
+            } footer: {
+                SettingFooter(text: L10n.text("permission.footer"))
+            }
+        }
+        .formStyle(.grouped)
+    }
+
+    private func row(title: String, detail: String, granted: Bool, open: @escaping () -> Void) -> some View {
+        LabeledContent {
+            if granted {
+                StatusBadge(text: L10n.text("permission.granted"), color: .green)
+            } else {
+                Button(L10n.text("permission.open"), action: open)
+            }
+        } label: {
+            SettingLabel(title: title, detail: detail)
+        }
+    }
+}
+
+// MARK: - 关于
+
+/// 关于：图标、版本，作者的联系方式（X 主页、微信二维码），许可证。
+private struct AboutSettings: View {
+    var body: some View {
+        Form {
+            Section {
+                VStack(spacing: 6) {
+                    Image(nsImage: NSApp.applicationIconImage ?? NSImage())
+                        .resizable()
+                        .frame(width: 88, height: 88)
+                    Text("Pictor")
+                        .font(.title2.weight(.semibold))
+                    Text(L10n.format("settings.about.version", AppInfo.version))
+                        .foregroundStyle(.secondary)
+                    Text(L10n.text("onboarding.subtitle"))
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                        .padding(.top, 2)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 10)
+            }
+
+            Section(L10n.text("settings.about.contact")) {
+                LabeledContent(L10n.text("settings.about.x")) {
+                    Link(AuthorContact.xHandle, destination: AuthorContact.xURL)
+                }
+                LabeledContent(L10n.text("settings.about.wechat")) {
+                    VStack(spacing: 6) {
+                        WeChatQRCode()
+                        Text(L10n.text("settings.about.wechatHint"))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    .padding(.vertical, 4)
+                }
+            }
+
+            Section {
+                LabeledContent(L10n.text("settings.about.license"), value: "MIT")
+            } footer: {
+                SettingFooter(text: AppInfo.copyright)
+            }
+        }
+        .formStyle(.grouped)
+    }
+}
+
+/// 作者的联系方式。
+enum AuthorContact {
+    static let xHandle = "@neo_yanxiao"
+    static let xURL = URL(string: "https://x.com/neo_yanxiao")!
+}
+
+/// 微信二维码：图片打包在 App 里（Resources/wechat-qr.png），白底圆角，深色模式下也扫得出来。
+private struct WeChatQRCode: View {
+    var body: some View {
+        if let url = Bundle.main.url(forResource: "wechat-qr", withExtension: "png"), let image = NSImage(contentsOf: url) {
+            Image(nsImage: image)
+                .resizable()
+                .interpolation(.high)
+                .aspectRatio(contentMode: .fit)
+                .frame(width: 132, height: 132)
+                .padding(6)
+                .background(RoundedRectangle(cornerRadius: 8).fill(.white))
+                .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color(nsColor: .separatorColor)))
+        } else {
+            Image(systemName: "qrcode")
+                .font(.system(size: 40, weight: .light))
+                .foregroundStyle(.secondary)
+                .frame(width: 144, height: 144)
+        }
+    }
+}
+
+enum AppInfo {
+    /// 当前版本做到了第几期。没做到的功能不注册快捷键，菜单里灰显。
+    static let deliveredPhase = 1
+
+    static var version: String {
+        let short = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev"
+        let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "0"
+        return "\(short) (\(build))"
+    }
+
+    static var copyright: String {
+        Bundle.main.object(forInfoDictionaryKey: "NSHumanReadableCopyright") as? String ?? "© maxiaoyancn"
+    }
+}

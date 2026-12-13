@@ -63,7 +63,7 @@ public enum AnnotationShape: Equatable, Sendable {
     case measureLine(from: CGPoint, to: CGPoint)
     case measureRect(CGRect)
 
-    func offsetBy(dx: CGFloat, dy: CGFloat) -> AnnotationShape {
+    public func offsetBy(dx: CGFloat, dy: CGFloat) -> AnnotationShape {
         func p(_ point: CGPoint) -> CGPoint { CGPoint(x: point.x + dx, y: point.y + dy) }
         func r(_ rect: CGRect) -> CGRect { rect.offsetBy(dx: dx, dy: dy) }
         switch self {

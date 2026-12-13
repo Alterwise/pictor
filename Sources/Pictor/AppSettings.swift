@@ -1,0 +1,153 @@
+import AppKit
+import Foundation
+import Observation
+import PictorCore
+
+/// 保存的图片格式。
+enum ImageFormat: String, CaseIterable {
+    case png, jpg, heic
+
+    var fileExtension: String { rawValue }
+}
+
+/// 用户设置，存在 App 自己的 UserDefaults 里。
+@MainActor
+@Observable
+final class AppSettings {
+    private enum Key {
+        static let language = "app.language"
+        static let shutterSound = "capture.shutterSound"
+        static let magnifier = "capture.magnifier"
+        static let windowShadow = "capture.windowShadow"
+        static let presetSizes = "capture.presetSizes"
+        static let lastRegion = "capture.lastRegion"
+        static let thumbnail = "output.thumbnail"
+        static let thumbnailSeconds = "output.thumbnailSeconds"
+        static let saveFolder = "output.folder"
+        static let format = "output.format"
+        static let jpegQuality = "output.jpegQuality"
+        static let autoClean = "output.autoClean"
+        static let autoCleanDays = "output.autoCleanDays"
+        static let measureInExport = "annotate.measureInExport"
+        static let toolStyles = "annotate.toolStyles"
+        static let automation = "debug.automation"
+    }
+
+    @ObservationIgnored private let defaults: UserDefaults
+    @ObservationIgnored var onShortcutsChanged: (() -> Void)?
+    @ObservationIgnored var onLanguageChanged: (() -> Void)?
+
+    /// 界面语言：跟随系统、中文、英文。
+    var language: AppLanguage {
+        didSet {
+            defaults.set(language.rawValue, forKey: Key.language)
+            L10n.apply(language)
+            onLanguageChanged?()
+        }
+    }
+
+    var shortcuts: ShortcutMap {
+        didSet {
+            ShortcutStorage.save(shortcuts, to: defaults)
+            onShortcutsChanged?()
+        }
+    }
+
+    /// 截图时放快门声，默认关。
+    var shutterSound: Bool { didSet { defaults.set(shutterSound, forKey: Key.shutterSound) } }
+    /// 框选时鼠标旁边的放大镜，默认开。
+    var magnifier: Bool { didSet { defaults.set(magnifier, forKey: Key.magnifier) } }
+    /// 窗口截图带系统阴影（阴影外透明），默认开。
+    var windowShadow: Bool { didSet { defaults.set(windowShadow, forKey: Key.windowShadow) } }
+    /// 预设尺寸（图片像素）。
+    var presetSizes: [CGSize] {
+        didSet { defaults.set(presetSizes.map { [Double($0.width), Double($0.height)] }, forKey: Key.presetSizes) }
+    }
+    /// 完成后角落浮出缩略图，默认开。
+    var thumbnailEnabled: Bool { didSet { defaults.set(thumbnailEnabled, forKey: Key.thumbnail) } }
+    /// 缩略图停留秒数，默认 5。
+    var thumbnailSeconds: Double { didSet { defaults.set(thumbnailSeconds, forKey: Key.thumbnailSeconds) } }
+    /// 保存的文件夹，默认「图片/Pictor」。
+    var saveFolder: URL { didSet { defaults.set(saveFolder.path, forKey: Key.saveFolder) } }
+    var format: ImageFormat { didSet { defaults.set(format.rawValue, forKey: Key.format) } }
+    /// JPG 质量 0.5～1，默认 0.9。
+    var jpegQuality: Double { didSet { defaults.set(jpegQuality, forKey: Key.jpegQuality) } }
+    /// 自动清理，默认关；打开后默认保留 30 天。
+    var autoCleanEnabled: Bool { didSet { defaults.set(autoCleanEnabled, forKey: Key.autoClean) } }
+    var autoCleanDays: Int { didSet { defaults.set(autoCleanDays, forKey: Key.autoCleanDays) } }
+    /// 测量标记画进导出的图，默认不画。
+    var measureInExport: Bool { didSet { defaults.set(measureInExport, forKey: Key.measureInExport) } }
+
+    /// 上次截图的区域（⌃X 用）。
+    var lastRegion: LastRegion? {
+        didSet {
+            if let lastRegion, let data = try? JSONEncoder().encode(lastRegion) {
+                defaults.set(data, forKey: Key.lastRegion)
+            } else {
+                defaults.removeObject(forKey: Key.lastRegion)
+            }
+        }
+    }
+
+    /// 每种标注工具上次用的样式。
+    @ObservationIgnored private var toolStyleCache: [String: AnnotationStyle]
+
+    /// 调试用的自动化入口（pictor://debug/...），只在自测时打开。
+    var automationEnabled: Bool { defaults.bool(forKey: Key.automation) }
+
+    static let defaultPresetSizes: [CGSize] = [
+        CGSize(width: 1280, height: 720), CGSize(width: 1920, height: 1080),
+        CGSize(width: 1080, height: 1080), CGSize(width: 800, height: 600),
+    ]
+
+    static var defaultSaveFolder: URL {
+        FileManager.default.urls(for: .picturesDirectory, in: .userDomainMask).first!
+            .appendingPathComponent("Pictor", isDirectory: true)
+    }
+
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        language = AppLanguage(rawValue: defaults.string(forKey: Key.language) ?? "") ?? .system
+        shortcuts = ShortcutStorage.load(from: defaults)
+        shutterSound = defaults.object(forKey: Key.shutterSound) as? Bool ?? false
+        magnifier = defaults.object(forKey: Key.magnifier) as? Bool ?? true
+        windowShadow = defaults.object(forKey: Key.windowShadow) as? Bool ?? true
+        if let raw = defaults.array(forKey: Key.presetSizes) as? [[Double]] {
+            presetSizes = raw.compactMap { $0.count == 2 ? CGSize(width: $0[0], height: $0[1]) : nil }
+        } else {
+            presetSizes = Self.defaultPresetSizes
+        }
+        thumbnailEnabled = defaults.object(forKey: Key.thumbnail) as? Bool ?? true
+        thumbnailSeconds = defaults.object(forKey: Key.thumbnailSeconds) as? Double ?? 5
+        saveFolder = defaults.string(forKey: Key.saveFolder).map { URL(fileURLWithPath: $0, isDirectory: true) }
+            ?? Self.defaultSaveFolder
+        format = ImageFormat(rawValue: defaults.string(forKey: Key.format) ?? "") ?? .png
+        jpegQuality = defaults.object(forKey: Key.jpegQuality) as? Double ?? 0.9
+        autoCleanEnabled = defaults.object(forKey: Key.autoClean) as? Bool ?? false
+        autoCleanDays = defaults.object(forKey: Key.autoCleanDays) as? Int ?? 30
+        measureInExport = defaults.object(forKey: Key.measureInExport) as? Bool ?? false
+        lastRegion = defaults.data(forKey: Key.lastRegion).flatMap { try? JSONDecoder().decode(LastRegion.self, from: $0) }
+        if let data = defaults.data(forKey: Key.toolStyles),
+           let styles = try? JSONDecoder().decode([String: AnnotationStyle].self, from: data) {
+            toolStyleCache = styles
+        } else {
+            toolStyleCache = [:]
+        }
+        L10n.apply(language)
+    }
+
+    func style(for tool: AnnotationTool) -> AnnotationStyle {
+        toolStyleCache[tool.rawValue] ?? tool.defaultStyle
+    }
+
+    func setStyle(_ style: AnnotationStyle, for tool: AnnotationTool) {
+        toolStyleCache[tool.rawValue] = style
+        if let data = try? JSONEncoder().encode(toolStyleCache) { defaults.set(data, forKey: Key.toolStyles) }
+    }
+
+    func resetShortcuts() {
+        var map = shortcuts
+        map.resetToDefaults()
+        shortcuts = map
+    }
+}

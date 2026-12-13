@@ -148,3 +148,13 @@ struct MeasurementTests {
         #expect(m == MeasureValue(length: nil, width: 201, height: 41))
     }
 }
+
+struct AnnotationToolTests {
+    @Test func everyToolHasItsOwnLetter() {
+        let letters = AnnotationTool.allCases.map(\.letter)
+        #expect(Set(letters).count == AnnotationTool.allCases.count)
+        #expect(AnnotationTool.forLetter("r") == .rectangle)
+        #expect(AnnotationTool.forLetter("d") == .measure)
+        #expect(AnnotationTool.forLetter("q") == nil)
+    }
+}

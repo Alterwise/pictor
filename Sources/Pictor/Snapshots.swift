@@ -1,0 +1,127 @@
+import AppKit
+import PictorCore
+import SwiftUI
+
+/// 调试用：把界面渲染成 PNG（pictor --snapshot <目录>），不需要录屏权限也能检查布局、文案和标注画得对不对。
+@MainActor
+enum Snapshots {
+    static func render(to directory: URL) {
+        _ = NSApplication.shared
+        NSApp.setActivationPolicy(.prohibited)
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let language = Bundle.main.preferredLocalizations.first ?? "en"
+
+        let permission = ScreenPermission()
+        for granted in [false, true] {
+            let view = OnboardingView(isGranted: granted, onOpenSettings: {}, onRelaunch: {}, onDone: {})
+            write(onboardingShot(view), "onboarding-\(granted ? "ready" : "waiting")-\(language)", directory)
+        }
+
+        let suiteName = "io.github.maxiaoyancn.pictor.snapshots"
+        guard let defaults = UserDefaults(suiteName: suiteName) else { return }
+        defaults.removePersistentDomain(forName: suiteName)
+        let settings = AppSettings(defaults: defaults)
+        let context = SettingsContext(settings: settings, permission: permission, onRecordingChanged: { _ in })
+        for tab in SettingsTab.allCases {
+            for (appearance, name) in [(NSAppearance.Name.aqua, "light"), (.darkAqua, "dark")] {
+                let window = ScreenshotWindow(contentRect: .zero, styleMask: [.titled, .closable], backing: .buffered, defer: false)
+                window.appearance = NSAppearance(named: appearance)
+                SettingsWindowController.configure(window, context: context, selected: tab)
+                write(WindowCapture.png(of: window), "settings-\(tab.rawValue)-\(name)-\(language)", directory)
+            }
+        }
+
+        write(toolbarShot(tool: .rectangle, settings: settings), "toolbar-rectangle-\(language)", directory)
+        write(toolbarShot(tool: .mosaic, settings: settings), "toolbar-mosaic-\(language)", directory)
+        write(annotationSample(), "annotations-sample", directory)
+        defaults.removePersistentDomain(forName: suiteName)
+    }
+
+    private static func onboardingShot(_ view: OnboardingView) -> Data? {
+        let host = NSHostingView(rootView: view)
+        let window = ScreenshotWindow(contentRect: .zero, styleMask: [.titled, .closable, .fullSizeContentView],
+                                      backing: .buffered, defer: false)
+        window.titleVisibility = .hidden
+        window.titlebarAppearsTransparent = true
+        window.appearance = NSAppearance(named: .aqua)
+        window.contentView = host
+        window.setContentSize(host.fittingSize)
+        return WindowCapture.png(of: window)
+    }
+
+    private static func toolbarShot(tool: AnnotationTool, settings: AppSettings) -> Data? {
+        let toolbar = ToolbarView(frame: .zero)
+        toolbar.setSelectedTool(tool)
+        toolbar.setUndoState(canUndo: true, canRedo: false)
+        toolbar.showStyle(for: tool, style: settings.style(for: tool), brushMode: false, measureRectMode: false)
+        let size = toolbar.totalSize
+        let backdrop = NSView(frame: NSRect(x: 0, y: 0, width: size.width + 40, height: size.height + 40))
+        backdrop.wantsLayer = true
+        backdrop.layer?.backgroundColor = NSColor(srgbRed: 0.35, green: 0.45, blue: 0.6, alpha: 1).cgColor
+        toolbar.frame = NSRect(x: 20, y: 20, width: size.width, height: size.height)
+        backdrop.addSubview(toolbar)
+        let window = ScreenshotWindow(contentRect: backdrop.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        window.contentView = backdrop
+        RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+        guard let rep = backdrop.bitmapImageRepForCachingDisplay(in: backdrop.bounds) else { return nil }
+        backdrop.cacheDisplay(in: backdrop.bounds, to: rep)
+        return rep.representation(using: .png, properties: [:])
+    }
+
+    /// 在一张合成的底图上把每种标注都画一遍，再走导出流程，检查画得对不对。
+    static func annotationSample() -> Data? {
+        let scale: CGFloat = 2
+        let size = CGSize(width: 640, height: 400)
+        let space = CGColorSpace(name: CGColorSpace.sRGB)!
+        guard let ctx = CGContext(data: nil, width: Int(size.width * scale), height: Int(size.height * scale),
+                                  bitsPerComponent: 8, bytesPerRow: 0, space: space,
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        // 底图：渐变加几行字，方便看马赛克、模糊、放大镜的效果。
+        let gradient = CGGradient(colorsSpace: space, colors: [NSColor.systemTeal.cgColor, NSColor.systemIndigo.cgColor] as CFArray,
+                                  locations: [0, 1])!
+        ctx.drawLinearGradient(gradient, start: .zero, end: CGPoint(x: size.width * scale, y: size.height * scale), options: [])
+        NSGraphicsContext.current = NSGraphicsContext(cgContext: ctx, flipped: false)
+        for row in 0..<8 {
+            NSAttributedString(string: "Pictor sample line \(row + 1)  name at example dot org  0123456789",
+                               attributes: [.font: NSFont.systemFont(ofSize: 22), .foregroundColor: NSColor.white])
+                .draw(at: CGPoint(x: 20, y: 40 + CGFloat(row) * 96))
+        }
+        NSGraphicsContext.current = nil
+        guard let base = ctx.makeImage() else { return nil }
+
+        let model = CanvasModel(baseImage: base, scale: scale)
+        func style(_ tool: AnnotationTool) -> AnnotationStyle { tool.defaultStyle }
+        model.document.add(.rectangle(CGRect(x: 20, y: 20, width: 120, height: 70)), style: style(.rectangle))
+        model.document.add(.ellipse(CGRect(x: 160, y: 20, width: 120, height: 70)), style: style(.ellipse))
+        model.document.add(.arrow(from: CGPoint(x: 300, y: 90), to: CGPoint(x: 400, y: 30)), style: style(.arrow))
+        model.document.add(.line(from: CGPoint(x: 420, y: 30), to: CGPoint(x: 500, y: 90)), style: style(.line))
+        model.document.add(.pen([CGPoint(x: 520, y: 30), CGPoint(x: 560, y: 80), CGPoint(x: 600, y: 40)]), style: style(.pen))
+        model.document.add(.highlighter([CGPoint(x: 20, y: 130), CGPoint(x: 260, y: 130)]), style: style(.highlighter))
+        let textStyle = style(.text)
+        model.document.add(.text(origin: CGPoint(x: 280, y: 115), string: "文字 Text",
+                                 size: AnnotationRenderer.textSize("文字 Text", style: textStyle)), style: textStyle)
+        for i in 0..<3 {
+            model.document.add(.counter(center: CGPoint(x: 460 + CGFloat(i) * 40, y: 130), number: 0), style: style(.counter))
+        }
+        model.document.add(.mosaic(CGRect(x: 20, y: 170, width: 180, height: 60)), style: style(.mosaic))
+        model.document.add(.blur(CGRect(x: 220, y: 170, width: 180, height: 60)), style: style(.blur))
+        model.document.add(.mosaicBrush([CGPoint(x: 420, y: 200), CGPoint(x: 600, y: 200)], width: 28), style: style(.mosaic))
+        model.document.add(.magnifier(source: CGRect(x: 30, y: 300, width: 40, height: 40), center: CGPoint(x: 90, y: 320), zoom: 2),
+                           style: style(.magnifier))
+        model.document.add(.spotlight(CGRect(x: 180, y: 260, width: 160, height: 60)), style: style(.spotlight))
+        model.document.add(.measureLine(from: CGPoint(x: 370, y: 300), to: CGPoint(x: 600, y: 300)), style: style(.measure))
+        model.document.add(.measureRect(CGRect(x: 380, y: 330, width: 200, height: 50)), style: style(.measure))
+        guard let image = CanvasExporter.image(of: model, includeMeasure: true) else { return nil }
+        return ImageOutput.pngData(image)
+    }
+
+    private static func write(_ data: Data?, _ name: String, _ directory: URL) {
+        guard let data else {
+            print("snapshot failed: \(name)")
+            return
+        }
+        let url = directory.appendingPathComponent("\(name).png")
+        try? data.write(to: url)
+        print("wrote \(url.path)")
+    }
+}
