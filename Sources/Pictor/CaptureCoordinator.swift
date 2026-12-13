@@ -8,7 +8,7 @@ final class CaptureCoordinator {
     private let settings: AppSettings
     let pins = PinManager()
     let thumbnail = ThumbnailController()
-    private let recognitionPanel = RecognitionPanelController()
+    let recognitionPanel = RecognitionPanelController()
     private let countdown = CountdownHUD()
     private(set) var session: CaptureSession?
     private var starting = false

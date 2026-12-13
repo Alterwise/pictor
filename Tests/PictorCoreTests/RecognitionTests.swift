@@ -172,6 +172,16 @@ struct HistoryIndexTests {
         #expect(index.search("  ") == ["c.png", "b.png", "a.png"])
     }
 
+    @Test func theAppNameInFileNamesDoesNotMatchEverything() {
+        var index = HistoryIndex()
+        _ = index.sync([file("Pictor 2026-12-13 19.30.12.png", 0), file("Pictor 2026-12-13 19.31.00.png", 1)])
+        index.setText("PICTOR TEST", for: "Pictor 2026-12-13 19.30.12.png")
+        index.setText("", for: "Pictor 2026-12-13 19.31.00.png")
+        #expect(index.search("pictor") == ["Pictor 2026-12-13 19.30.12.png"])
+        // 日期仍然能搜。
+        #expect(index.search("19.31") == ["Pictor 2026-12-13 19.31.00.png"])
+    }
+
     @Test func savedIndexReadsBackTheSame() throws {
         var index = HistoryIndex()
         _ = index.sync([file("a.png", 0)])

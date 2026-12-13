@@ -7,11 +7,17 @@ import Translation
 @MainActor
 final class RecognitionPanelController {
     private var panel: NSPanel?
+    /// 最近一次打开的面板内容（调试入口读状态用）。
+    private(set) var model: RecognitionModel?
+    var isVisible: Bool { panel?.isVisible ?? false }
+
+    func close() { panel?.close() }
 
     /// 打开面板。translateNow 为 true 时一打开就翻译（⌃T）。
     func show(text: String, near rect: CGRect?, translateNow: Bool, targetOverride: String?) {
         panel?.close()
         let model = RecognitionModel(text: text, translateNow: translateNow, targetOverride: targetOverride)
+        self.model = model
         let host = NSHostingView(rootView: RecognitionView(model: model, onClose: { [weak self] in self?.panel?.close() }))
         let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 440, height: 360),
                             styleMask: [.titled, .closable, .resizable, .utilityWindow, .nonactivatingPanel],
@@ -33,7 +39,13 @@ final class RecognitionPanelController {
     /// 放在选区右边，放不下就放左边，再放不下就放在屏幕中间。rect 是 AppKit 全局坐标。
     private func position(_ panel: NSPanel, near rect: CGRect?) {
         guard let rect, let screen = NSScreen.screens.first(where: { $0.frame.intersects(rect) }) else {
-            panel.center()
+            // 没有选区位置时放在主屏正中间。
+            let main = NSScreen.screens.first(where: { $0.frame.origin == .zero }) ?? NSScreen.main
+            if let visible = main?.visibleFrame {
+                panel.setFrameOrigin(CGPoint(x: visible.midX - panel.frame.width / 2, y: visible.midY - panel.frame.height / 2))
+            } else {
+                panel.center()
+            }
             return
         }
         let visible = screen.visibleFrame

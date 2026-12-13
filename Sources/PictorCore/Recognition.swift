@@ -176,11 +176,13 @@ public struct HistoryIndex: Codable, Equatable, Sendable {
     }
 
     /// 按关键词搜：每个词都要出现在识别出的文字或文件名里，不分大小写；新的在前。空关键词返回全部。
+    /// 文件名开头的「Pictor 」不算，不然搜 pictor 会把所有文件都搜出来。
     public func search(_ query: String) -> [String] {
         let keywords = query.split(whereSeparator: \.isWhitespace).map(String.init)
         guard !keywords.isEmpty else { return names }
         return names.filter { name in
-            let haystack = (entries[name]?.text ?? "") + "\n" + name
+            let shownName = name.hasPrefix("Pictor ") ? String(name.dropFirst("Pictor ".count)) : name
+            let haystack = (entries[name]?.text ?? "") + "\n" + shownName
             return keywords.allSatisfy { haystack.range(of: $0, options: [.caseInsensitive, .diacriticInsensitive]) != nil }
         }
     }

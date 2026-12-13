@@ -552,7 +552,7 @@ private struct WeChatQRCode: View {
 
 enum AppInfo {
     /// 当前版本做到了第几期。没做到的功能不注册快捷键，菜单里灰显。
-    static let deliveredPhase = 1
+    static let deliveredPhase = 2
 
     static var version: String {
         let short = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev"

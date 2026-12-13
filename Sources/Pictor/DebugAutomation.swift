@@ -13,6 +13,8 @@ enum DebugAutomation {
     }
 
     static var lastSaved: URL?
+    static weak var history: HistoryStore?
+    static var lastSearch: [String]?
 
     static func handle(path: String, value: (String) -> String?, coordinator: CaptureCoordinator, settings: AppSettings) {
         func number(_ name: String) -> CGFloat? { value(name).flatMap(Double.init).map { CGFloat($0) } }
@@ -46,6 +48,20 @@ enum DebugAutomation {
         case "/text":
             guard let controller = view?.canvasController, let x = number("x"), let y = number("y"), let s = value("s") else { break }
             controller.commitText(id: nil, origin: CGPoint(x: x, y: y), string: s, style: settings.style(for: .text))
+        case "/pick":
+            guard let view, let x = number("x"), let y = number("y") else { break }
+            view.debugPick(at: CGPoint(x: x, y: y))
+        case "/redact":
+            view?.debugRedact()
+        case "/recognizeSelection":
+            coordinator.session?.finish(.recognize)
+        case "/historySearch":
+            lastSearch = history?.search(value("q") ?? "")
+        case "/translateText":
+            // 面板放在主屏正中间、放到最前面，直接翻译（第一次会弹系统的下载语言包窗口）。
+            coordinator.recognitionPanel.show(text: value("s") ?? "", near: nil, translateNow: true, targetOverride: value("to"))
+        case "/closePanel":
+            coordinator.recognitionPanel.close()
         case "/quick":
             coordinator.debugQuickCapture(display: value("display") ?? "primary")
             return
@@ -53,6 +69,7 @@ enum DebugAutomation {
             if let v = value("windowShadow") { settings.windowShadow = v == "1" }
             if let v = value("format"), let format = ImageFormat(rawValue: v) { settings.format = format }
             if let v = value("thumbnail") { settings.thumbnailEnabled = v == "1" }
+            if let v = value("delay").flatMap(Double.init) { settings.delaySeconds = v }
         case "/redo":
             view?.canvasController?.redo()
         case "/undo":
@@ -73,6 +90,16 @@ enum DebugAutomation {
         writeStatus(coordinator: coordinator)
     }
 
+    /// 一个视图里所有按钮标题和文字（读得到的话）。
+    private static func texts(in view: NSView?) -> [String] {
+        guard let view else { return [] }
+        var result: [String] = [String(describing: type(of: view))]
+        if let button = view as? NSButton, !button.title.isEmpty { result.append("button:" + button.title) }
+        if let field = view as? NSTextField, !field.stringValue.isEmpty { result.append("text:" + field.stringValue) }
+        for sub in view.subviews { result += texts(in: sub) }
+        return result
+    }
+
     static func writeStatus(coordinator: CaptureCoordinator) {
         let view = coordinator.session?.activeView
         var status: [String: Any] = [
@@ -86,6 +113,31 @@ enum DebugAutomation {
             status["tool"] = view?.canvasController?.tool?.rawValue ?? ""
         }
         if let lastSaved { status["lastSaved"] = lastSaved.path }
+        if let qr = view?.qrCodes, !qr.isEmpty { status["qrCodes"] = qr }
+        if let model = coordinator.recognitionPanel.model {
+            status["panelVisible"] = coordinator.recognitionPanel.isVisible
+            status["recognizedText"] = model.text
+            status["translated"] = model.translated
+            status["translating"] = model.translating
+            if let error = model.error { status["translationError"] = error }
+        }
+        if let history {
+            status["historyCount"] = history.index.names.count
+            status["historyPending"] = history.pendingCount
+            status["recentCount"] = history.recent(5).count
+        }
+        if let lastSearch { status["lastSearch"] = lastSearch }
+        // 自己的窗口（不碰别的 App）：标题、位置，和附在面板上的窗口里能读到的文字。
+        status["ownWindows"] = NSApp.windows.filter(\.isVisible).map { window -> [String: Any] in
+            var info: [String: Any] = ["title": window.title, "class": String(describing: type(of: window)),
+                                       "frame": [window.frame.minX, window.frame.minY, window.frame.width, window.frame.height]]
+            if let sheet = window.attachedSheet {
+                info["sheet"] = ["title": sheet.title, "frame": [sheet.frame.minX, sheet.frame.minY, sheet.frame.width, sheet.frame.height],
+                                 "texts": texts(in: sheet.contentView)]
+            }
+            return info
+        }
+        status["pasteboard"] = NSPasteboard.general.string(forType: .string) ?? (NSPasteboard.general.data(forType: .png) != nil ? "<png>" : "")
         if let data = try? JSONSerialization.data(withJSONObject: status, options: [.prettyPrinted, .sortedKeys]) {
             try? data.write(to: statusURL)
         }

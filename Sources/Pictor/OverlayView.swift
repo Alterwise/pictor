@@ -210,7 +210,16 @@ final class OverlayView: NSView {
         detectQRCodes(in: model)
     }
 
-    private var qrCodes: [String] = []
+    private(set) var qrCodes: [String] = []
+
+    /// 调试入口用：在某点取色（取色模式下会结束会话）。
+    func debugPick(at point: CGPoint) {
+        mouse = point
+        copyColorUnderMouse(alternate: false, finishing: session.isColorPicker)
+    }
+
+    /// 调试入口用：点「自动打码」。
+    func debugRedact() { autoRedact() }
     private var qrPopover: QRPopover?
 
     private func detectQRCodes(in model: CanvasModel) {

@@ -28,6 +28,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             guard AppInfo.deliveredPhase >= HotkeyAction.history.phase else { return }
             self?.history.refresh()
         }
+        DebugAutomation.history = history
         historyWindow.onCopy = { url in
             if let image = HistoryStore.loadImage(url) { ImageOutput.copy(image) }
         }
