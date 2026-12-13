@@ -4,6 +4,8 @@
 
 <p align="center">常驻菜单栏的 macOS 截图工具：截图、原地标注、贴图，一个快捷键搞定。</p>
 
+<p align="center">中文 · <a href="README.en.md">English</a></p>
+
 ---
 
 Pictor 是自己做的原创工具，功能参照常见的 macOS 截图工具。名字、图标、界面全部自己做，只用 Apple 自带的框架（ScreenCaptureKit、Vision、AppKit、SwiftUI 等），没有第三方依赖。界面中英双语，跟随系统语言，也能在设置里切换。
@@ -152,7 +154,11 @@ build/app.noindex/Pictor.app/Contents/MacOS/Pictor --snapshot /tmp/pictor-shots
 
 ## 联系作者
 
-- X：[@neo_yanxiao](https://x.com/neo_yanxiao)
-- 微信：扫码添加
+有问题、建议，或者只是想聊聊，欢迎加我微信：
 
-<p><img src="Resources/wechat-qr.png" width="180" alt="作者的微信二维码"></p>
+<p>
+  <img src="Resources/wechat-qr.png" width="180" alt="作者的微信二维码"><br>
+  <sub>微信扫码加好友</sub>
+</p>
+
+App 里也能找到：菜单栏图标 › 关于 Pictor。

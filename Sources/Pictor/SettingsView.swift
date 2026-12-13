@@ -29,7 +29,7 @@ enum SettingsTab: String, CaseIterable {
         case .output: return NSSize(width: 640, height: 480)
         case .recognition: return NSSize(width: 640, height: 560)
         case .permissions: return NSSize(width: 640, height: 300)
-        case .about: return NSSize(width: 640, height: 600)
+        case .about: return NSSize(width: 640, height: L10n.isChinese ? 600 : 470)
         }
     }
 }
@@ -471,7 +471,7 @@ private struct PermissionSettings: View {
 
 // MARK: - 关于
 
-/// 关于：图标、版本，作者的联系方式（X 主页、微信二维码），许可证。
+/// 关于：图标、版本，作者的联系方式（中文界面是微信二维码，英文界面是 X 主页），许可证。
 private struct AboutSettings: View {
     var body: some View {
         Form {
@@ -494,18 +494,22 @@ private struct AboutSettings: View {
                 .padding(.vertical, 10)
             }
 
+            // 中文界面给微信，英文界面给 X（跟随系统时按实际显示的语言）。
             Section(L10n.text("settings.about.contact")) {
-                LabeledContent(L10n.text("settings.about.x")) {
-                    Link(AuthorContact.xHandle, destination: AuthorContact.xURL)
-                }
-                LabeledContent(L10n.text("settings.about.wechat")) {
-                    VStack(spacing: 6) {
-                        WeChatQRCode()
-                        Text(L10n.text("settings.about.wechatHint"))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                if L10n.isChinese {
+                    LabeledContent(L10n.text("settings.about.wechat")) {
+                        VStack(spacing: 6) {
+                            WeChatQRCode()
+                            Text(L10n.text("settings.about.wechatHint"))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        .padding(.vertical, 4)
                     }
-                    .padding(.vertical, 4)
+                } else {
+                    LabeledContent(L10n.text("settings.about.x")) {
+                        Link(AuthorContact.xHandle, destination: AuthorContact.xURL)
+                    }
                 }
             }
 
