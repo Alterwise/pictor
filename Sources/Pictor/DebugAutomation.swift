@@ -185,6 +185,14 @@ enum DebugAutomation {
             if let padding = number("padding") { coordinator.beautify.model?.options.padding = padding }
             if let raw = value("ratio"), let ratio = AspectRatio(rawValue: raw) { coordinator.beautify.model?.options.ratio = ratio }
             if value("do") == "done" { coordinator.beautify.confirm() }
+        case "/permission":
+            // 自测时让系统弹出权限提示（开关由作者自己点）：kind=microphone / inputMonitoring / deviceControl。
+            switch value("kind") {
+            case "microphone": Task { @MainActor in _ = await MicrophonePermission.request(); writeStatus(coordinator: coordinator) }
+            case "inputMonitoring": InputMonitoringPermission.request()
+            case "deviceControl": AccessibilityPermission.request()
+            default: break
+            }
         case "/compare":
             if let a = value("a"), let b = value("b") {
                 coordinator.compare.open(URL(fileURLWithPath: a), URL(fileURLWithPath: b))
@@ -246,6 +254,8 @@ enum DebugAutomation {
         status["audioState"] = coordinator.audio.state.rawValue
         if let url = coordinator.audio.lastRecording { status["lastAudio"] = url.path }
         if let error = coordinator.audio.lastError { status["audioError"] = error }
+        status["permissions"] = ["microphone": MicrophonePermission.isGranted, "inputMonitoring": InputMonitoringPermission.isGranted,
+                                 "deviceControl": AccessibilityPermission.isGranted]
         status["scrollState"] = coordinator.scroll.state.rawValue
         status["scrollHeight"] = coordinator.scroll.height
         status["scrollStatus"] = String(describing: coordinator.scroll.model.status)
