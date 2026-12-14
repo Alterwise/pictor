@@ -11,6 +11,8 @@ enum ToolbarAction {
 final class ToolbarView: NSView {
     var onTool: ((AnnotationTool?) -> Void)?
     var onAction: ((ToolbarAction) -> Void)?
+    /// 点了一个现在不能用的按钮（比如画了标注后的「长截图」）：说明为什么。
+    var onDisabledAction: ((ToolbarAction) -> Void)?
     var onStyle: ((AnnotationStyle) -> Void)?
     var onBrushMode: ((Bool) -> Void)?
     var onMeasureRectMode: ((Bool) -> Void)?
@@ -81,7 +83,7 @@ final class ToolbarView: NSView {
         add(.qr, symbol: "qrcode", key: "toolbar.qr", to: stack, tint: .systemYellow)
         actionButtons[.qr]?.isHidden = true
         stack.addArrangedSubview(Separator())
-        add(.scroll, symbol: "arrow.down.to.line.compact", key: "toolbar.scroll", to: stack)
+        add(.scroll, symbol: Self.scrollSymbol, key: "toolbar.scroll", to: stack)
         add(.beautify, symbol: "sparkles", key: "toolbar.beautify", to: stack)
         add(.frame, symbol: "laptopcomputer", key: "toolbar.frame", to: stack)
         stack.addArrangedSubview(Separator())
@@ -99,6 +101,7 @@ final class ToolbarView: NSView {
     private func add(_ action: ToolbarAction, symbol: String, key: String, to stack: NSStackView, tint: NSColor? = nil) {
         let button = ToolButton(symbol: symbol, tip: L10n.text(key), tint: tint)
         button.onClick = { [weak self] in self?.onAction?(action) }
+        button.onDisabledClick = { [weak self] in self?.onDisabledAction?(action) }
         actionButtons[action] = button
         stack.addArrangedSubview(button)
     }
@@ -119,16 +122,37 @@ final class ToolbarView: NSView {
         for (t, button) in toolButtons { button.isSelected = (t == tool) }
     }
 
+    /// 长截图的图标：一个框上下拉长（和旁边「存储」的下箭头区分开）。菜单、长截图面板也用它。
+    nonisolated static let scrollSymbol = "rectangle.expand.vertical"
+
     /// 图里认出了二维码时亮出二维码按钮。
     func setHasQRCode(_ has: Bool) {
-        guard let button = actionButtons[.qr], button.isHidden == has else { return }
-        button.isHidden = !has
+        setHidden(.qr, !has)
+    }
+
+    /// 「长截图」按钮：能不能用、悬停说明（见 ScrollConversion）。
+    func setScrollConversion(_ state: ScrollConversion, tip: String) {
+        guard let button = actionButtons[.scroll] else { return }
+        button.isEnabled = state == .enabled
+        button.toolTip = tip
+        button.setAccessibilityHelp(tip)
+        setHidden(.scroll, state == .hidden)
+    }
+
+    private func setHidden(_ action: ToolbarAction, _ hidden: Bool) {
+        guard let button = actionButtons[action], button.isHidden != hidden else { return }
+        button.isHidden = hidden
         if let stack = mainBar.subviews.first as? NSStackView {
             stack.frame.size.width = stack.fittingSize.width
             mainBar.frame.size.width = stack.fittingSize.width
         }
         frame.size = totalSize
         layoutBars()
+    }
+
+    /// 某个按钮现在的状态（自测核对用）：没有这个按钮时为空。
+    func buttonState(_ action: ToolbarAction) -> (hidden: Bool, enabled: Bool, tip: String?)? {
+        actionButtons[action].map { ($0.isHidden, $0.isEnabled, $0.toolTip) }
     }
 
     /// 某个按钮在工具条里的位置（弹出二维码结果时用）。
@@ -299,6 +323,7 @@ enum SizeOption {
 @MainActor
 final class ToolButton: NSView {
     var onClick: (() -> Void)?
+    var onDisabledClick: (() -> Void)?
     var isSelected = false { didSet { needsDisplay = true } }
     var isEnabled = true { didSet { alphaValue = isEnabled ? 1 : 0.35 } }
     private let image: NSImage?
@@ -341,7 +366,8 @@ final class ToolButton: NSView {
     override func mouseExited(with event: NSEvent) { hovering = false }
     override func mouseDown(with event: NSEvent) {}
     override func mouseUp(with event: NSEvent) {
-        guard isEnabled, bounds.contains(convert(event.locationInWindow, from: nil)) else { return }
+        guard bounds.contains(convert(event.locationInWindow, from: nil)) else { return }
+        guard isEnabled else { return onDisabledClick?() ?? () }
         onClick?()
     }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }

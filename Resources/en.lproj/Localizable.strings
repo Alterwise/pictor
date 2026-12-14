@@ -299,6 +299,8 @@
 
 /* Stage 4: scrolling capture, beautify, device frames, compare */
 "toolbar.scroll" = "Scrolling Capture";
+"toolbar.scroll.detail" = "Scroll this area and stitch it into one long image, without selecting again.";
+"toolbar.scroll.disabled" = "Not available after annotating or cropping: scrolling capture records the screen again, so your edits would be lost. Undo them to use it.";
 "toolbar.beautify" = "Beautify";
 "toolbar.frame" = "Device Frame";
 "history.compare" = "Compare";

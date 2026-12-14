@@ -37,7 +37,7 @@ extension HotkeyAction {
         case .quickCapture: return "bolt.square"
         case .frameCapture: return "laptopcomputer"
         case .delayedCapture: return "timer"
-        case .scrollCapture: return "arrow.down.to.line.compact"
+        case .scrollCapture: return ToolbarView.scrollSymbol
         case .colorPicker: return "eyedropper"
         case .recordScreen: return "record.circle"
         case .pauseRecording: return "pause.circle"

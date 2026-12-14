@@ -299,6 +299,8 @@
 
 /* 第 4 期：长截图、美化、带壳、对比 */
 "toolbar.scroll" = "长截图";
+"toolbar.scroll.detail" = "用这块选区往下滚动，拼成一张长图，不用重新框选。";
+"toolbar.scroll.disabled" = "画了标注或裁剪过就不能转长截图：长截图要重新采集屏幕，这些改动会丢。撤销后可以用。";
 "toolbar.beautify" = "美化";
 "toolbar.frame" = "带壳";
 "history.compare" = "对比";

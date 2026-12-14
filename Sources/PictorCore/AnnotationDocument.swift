@@ -11,11 +11,14 @@ public struct AnnotationDocument: Sendable {
     }
 
     private var state: State
+    /// 打开时画布多大（判断裁剪过没有）。
+    private let originalSize: CGSize
     private var undoStack: [State] = []
     private var redoStack: [State] = []
 
     public init(canvasSize: CGSize) {
         state = State(items: [], canvasSize: canvasSize, cropOrigin: .zero)
+        originalSize = canvasSize
     }
 
     public var items: [Annotation] { state.items }
@@ -24,6 +27,8 @@ public struct AnnotationDocument: Sendable {
     public var canUndo: Bool { !undoStack.isEmpty }
     public var canRedo: Bool { !redoStack.isEmpty }
     public var isEmpty: Bool { state.items.isEmpty && state.cropOrigin == .zero && !canUndo }
+    /// 图上现在有没有改动：有标注，或者裁剪过（撤销回原样就算没有）。
+    public var hasEdits: Bool { !state.items.isEmpty || state.cropOrigin != .zero || state.canvasSize != originalSize }
 
     /// 下一个序号是几。
     public var nextCounterNumber: Int {

@@ -370,7 +370,7 @@ struct ScrollCaptureView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Label(L10n.text("scroll.title"), systemImage: "arrow.down.to.line.compact").font(.headline)
+            Label(L10n.text("scroll.title"), systemImage: ToolbarView.scrollSymbol).font(.headline)
             ZStack(alignment: .top) {
                 RoundedRectangle(cornerRadius: 8).fill(Color.secondary.opacity(0.08))
                 // 整张长图缩小显示，越长缩得越小；太长时在里面跟着最新接上的内容往下滚，往上翻看时暂停跟随。

@@ -29,6 +29,8 @@ final class OverlayView: NSView {
     private var toolbar: ToolbarView?
     private var textEditor: InlineTextEditor?
     private var loadingWindow = false
+    /// 点选的窗口在屏上的范围：从窗口截图转长截图时按它采集（框选和重新编辑时为空）。
+    private var selectedWindowRect: CGRect?
 
     init(frame: NSRect, display: Display, frozenImage: CGImage?, windows: [CapturableWindow], session: CaptureSession) {
         self.display = display
@@ -106,6 +108,7 @@ final class OverlayView: NSView {
                              width: pixels.width / display.scale, height: pixels.height / display.scale)
         selectionRect = snapped
         isAreaSelection = true
+        selectedWindowRect = nil
         drawsBase = false
         stage = .selected
         hoverWindow = nil
@@ -142,6 +145,7 @@ final class OverlayView: NSView {
         stage = .selected
         hoverWindow = nil
         selectionRect = window.frame
+        selectedWindowRect = SelectionGeometry.highlight(for: window, within: bounds)
         needsDisplay = true
         Task { @MainActor in
             defer { loadingWindow = false }
@@ -173,6 +177,7 @@ final class OverlayView: NSView {
         let origin = CGPoint(x: ((bounds.width - shown.width) / 2).rounded(), y: ((bounds.height - shown.height) / 2).rounded())
         selectionRect = CGRect(origin: origin, size: shown)
         isAreaSelection = false
+        selectedWindowRect = nil
         drawsBase = true
         stage = .selected
         installCanvas(shownModel, origin: origin)
@@ -181,6 +186,7 @@ final class OverlayView: NSView {
     func clearSelection() {
         endTextEditing(commit: true)
         selectionRect = nil
+        selectedWindowRect = nil
         canvasController = nil
         toolbar?.removeFromSuperview()
         toolbar = nil
@@ -329,6 +335,9 @@ final class OverlayView: NSView {
         let toolbar = ToolbarView(frame: .zero)
         toolbar.onTool = { [weak self] tool in self?.setTool(tool) }
         toolbar.onAction = { [weak self] action in self?.perform(action) }
+        toolbar.onDisabledAction = { [weak self] action in
+            if action == .scroll { self?.notice(L10n.text("toolbar.scroll.disabled")) }
+        }
         toolbar.onStyle = { [weak self] style in
             self?.canvasController?.applyStyle(style)
             self?.updateToolbarState()
@@ -356,6 +365,11 @@ final class OverlayView: NSView {
         guard let toolbar, let controller = canvasController else { return }
         toolbar.setSelectedTool(controller.tool)
         toolbar.setUndoState(canUndo: controller.document.canUndo, canRedo: controller.document.canRedo)
+        let conversion = scrollConversion
+        let shortcut = session.settings.shortcuts[.scrollCapture].map(KeyComboFormatter.string(for:))
+        toolbar.setScrollConversion(conversion, tip: ScrollConversion.tip(
+            title: L10n.text("toolbar.scroll"), shortcut: shortcut,
+            line: L10n.text(conversion == .disabled ? "toolbar.scroll.disabled" : "toolbar.scroll.detail")))
         toolbar.showStyle(for: controller.styleTool, style: controller.currentStyle,
                           brushMode: controller.brushMode, measureRectMode: controller.measureRectMode)
         layoutToolbar()
@@ -369,6 +383,15 @@ final class OverlayView: NSView {
         toolbar.frame = frame
         needsDisplay = true
     }
+
+    /// 「长截图」按钮现在的状态：框选的区域、点选的窗口能转；画了标注或裁剪过先禁用；重新编辑的图不显示。
+    var scrollConversion: ScrollConversion {
+        let source: ScrollConversion.Source = isAreaSelection ? .area : (selectedWindowRect != nil ? .window : .reedit)
+        return ScrollConversion.state(source: source, hasEdits: canvasController?.document.hasEdits ?? false)
+    }
+
+    /// 转长截图用哪块屏幕：框选的区域，或点选的窗口在屏上的范围。
+    var scrollConversionRect: CGRect? { isAreaSelection ? selectionRect : selectedWindowRect }
 
     private func perform(_ action: ToolbarAction) {
         endTextEditing(commit: true)
@@ -384,8 +407,8 @@ final class OverlayView: NSView {
         case .redact: autoRedact()
         case .qr: showQRCodes()
         case .scroll:
-            // 只有框选的区域能接着滚动采集（窗口、重新编辑的图没有可滚的屏幕内容）。
-            guard isAreaSelection, let rect = selectionRect else { return NSSound.beep() }
+            // 用当前选区直接开始长截图，和 ⌃⇧L 框选后一样（标注会丢，所以画了标注时按钮是禁用的）。
+            guard scrollConversion == .enabled, let rect = scrollConversionRect else { return NSSound.beep() }
             session.finishScroll(display: display, rect: rect)
         case .beautify: session.finish(.beautify)
         case .frame: session.finish(.frame)
