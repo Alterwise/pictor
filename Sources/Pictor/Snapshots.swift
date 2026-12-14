@@ -35,6 +35,7 @@ enum Snapshots {
         write(toolbarShot(tool: .mosaic, settings: settings), "toolbar-mosaic-\(language)", directory)
         write(annotationSample(), "annotations-sample", directory)
         for (name, shot) in recognitionShots() { write(shot, "recognition-\(name)-\(language)", directory) }
+        for (name, shot) in recordingShots() { write(shot, "\(name)-\(language)", directory) }
         defaults.removePersistentDomain(forName: suiteName)
     }
 
@@ -67,6 +68,32 @@ enum Snapshots {
             window.setContentSize(NSSize(width: 440, height: 440))
             return (name, WindowCapture.png(of: window))
         }
+    }
+
+    /// 录屏控制条、录音控制条、屏幕标注工具条。
+    private static func recordingShots() -> [(String, Data?)] {
+        func shot<V: View>(_ view: V) -> Data? {
+            let host = NSHostingView(rootView: view.padding(16))
+            let window = ScreenshotWindow(contentRect: .zero, styleMask: [.borderless], backing: .buffered, defer: false)
+            window.appearance = NSAppearance(named: .aqua)
+            window.backgroundColor = NSColor(calibratedWhite: 0.55, alpha: 1)
+            window.contentView = host
+            window.setContentSize(host.fittingSize)
+            return WindowCapture.png(of: window)
+        }
+        let plain = RecordingSetupModel(options: RecordingOptions(format: .mp4, clickHighlight: true, showKeys: false), isWindow: false)
+        plain.options.systemAudio = true
+        let note = RecordingSetupModel(options: RecordingOptions(format: .mp4, clickHighlight: false, showKeys: false), isWindow: false)
+        note.note = .needsInputMonitoring
+        let window = RecordingSetupModel(options: RecordingOptions(format: .gif, clickHighlight: false, showKeys: false), isWindow: true)
+        let audio = AudioSetupModel()
+        return [
+            ("record-setup", shot(RecordingSetupView(model: plain, onStart: {}, onCancel: {}))),
+            ("record-setup-note", shot(RecordingSetupView(model: note, onStart: {}, onCancel: {}))),
+            ("record-setup-window-gif", shot(RecordingSetupView(model: window, onStart: {}, onCancel: {}))),
+            ("audio-setup", shot(AudioSetupView(model: audio, onStart: {}, onCancel: {}))),
+            ("annotate-toolbar", shot(ScreenAnnotationToolbar(model: ScreenAnnotationModel(), onUndo: {}, onClear: {}, onClose: {}))),
+        ]
     }
 
     private static func onboardingShot(_ view: OnboardingView) -> Data? {

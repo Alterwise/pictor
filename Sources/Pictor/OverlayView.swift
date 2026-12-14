@@ -126,6 +126,11 @@ final class OverlayView: NSView {
     }
 
     private func selectWindow(_ window: CapturableWindow) {
+        if session.purpose == .record {
+            // 录屏只要知道是哪个窗口，不用先截一张。
+            session.finishRecord(.window(id: window.id, display: display, frame: window.frame))
+            return
+        }
         guard let frozen = session.frozen, !loadingWindow else { return }
         session.becameActive(self)
         loadingWindow = true
@@ -197,6 +202,13 @@ final class OverlayView: NSView {
         if let previousTool = canvasController?.tool { controller.tool = previousTool }
         canvasController = controller
         canvasOrigin = origin
+        if session.purpose == .record, let rect = selectionRect {
+            // ⌃W：框好区域（或 ⌘A 整屏）就交给录屏控制条。
+            let display = self.display
+            DispatchQueue.main.async { [weak self] in self?.session.finishRecord(.area(display: display, rect: rect)) }
+            needsDisplay = true
+            return
+        }
         if session.purpose != .edit {
             // ⌃O / ⌃T：框好就识别，不出工具条。
             DispatchQueue.main.async { [weak self] in self?.session.finish(.recognize) }

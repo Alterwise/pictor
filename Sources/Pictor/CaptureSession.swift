@@ -19,8 +19,8 @@ final class CaptureSession {
         case colorPicker
     }
 
-    /// 这次框选是为了什么：标注，还是框完直接识别文字 / 翻译。
-    enum Purpose { case edit, recognize, translate }
+    /// 这次框选是为了什么：标注，框完直接识别文字 / 翻译，还是选录屏范围。
+    enum Purpose { case edit, recognize, translate, record }
 
     enum Finish { case done, copyOnly, saveAs, pin, recognize }
 
@@ -41,6 +41,8 @@ final class CaptureSession {
     let purpose: Purpose
     let frozen: FrozenScreens?
     var onComplete: ((Result?) -> Void)?
+    /// 录屏选好范围时调（之后还会调一次 onComplete(nil) 收尾）。
+    var onRecordTarget: ((RecordTarget) -> Void)?
 
     private var windows: [OverlayWindow] = []
     /// 选区所在的那块屏。
@@ -134,6 +136,15 @@ final class CaptureSession {
     func hasSelection(elsewhere view: OverlayView) -> Bool {
         guard let activeView, activeView !== view else { return false }
         return activeView.hasSelection
+    }
+
+    /// 录屏：范围选好了，关掉遮罩，交给录屏控制条。
+    func finishRecord(_ target: RecordTarget) {
+        guard !finished else { return }
+        finished = true
+        close()
+        onRecordTarget?(target)
+        onComplete?(nil)
     }
 
     func cancel() {

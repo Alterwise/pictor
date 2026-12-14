@@ -36,6 +36,14 @@ final class AppSettings {
         static let delaySeconds = "capture.delaySeconds"
         static let redactKinds = "redact.kinds"
         static let translationTarget = "translate.target"
+        static let recordFPS = "record.fps"
+        static let recordCountdown = "record.countdown"
+        static let microphoneID = "record.microphoneID"
+        static let recordFormat = "record.format"
+        static let clickHighlight = "record.clickHighlight"
+        static let showKeys = "record.showKeys"
+        static let recordingsFolder = "record.folderName"
+        static let audioFolder = "audio.folderName"
     }
 
     @ObservationIgnored private let defaults: UserDefaults
@@ -97,6 +105,16 @@ final class AppSettings {
     }
     /// 翻译目标语言：nil 表示自动（中文译英文，其他译中文）。
     var translationTarget: String? { didSet { defaults.set(translationTarget, forKey: Key.translationTarget) } }
+    /// 录屏每秒帧数：30 或 60，默认 30。
+    var recordFPS: Int { didSet { defaults.set(recordFPS, forKey: Key.recordFPS) } }
+    /// 录屏开始前倒数几秒（0～10），默认 3。
+    var recordCountdown: Int { didSet { defaults.set(recordCountdown, forKey: Key.recordCountdown) } }
+    /// 录屏、录音用的麦克风（设备 ID）；nil 表示跟系统的输入设备一致。
+    var microphoneID: String? { didSet { defaults.set(microphoneID, forKey: Key.microphoneID) } }
+    /// 控制条上上次选的格式、点击高亮、显示按键（声音开关每次都默认关，不记）。
+    var recordFormat: RecordingFormat { didSet { defaults.set(recordFormat.rawValue, forKey: Key.recordFormat) } }
+    var clickHighlight: Bool { didSet { defaults.set(clickHighlight, forKey: Key.clickHighlight) } }
+    var showKeys: Bool { didSet { defaults.set(showKeys, forKey: Key.showKeys) } }
     /// 测量标记画进导出的图，默认不画。
     var measureInExport: Bool { didSet { defaults.set(measureInExport, forKey: Key.measureInExport) } }
 
@@ -157,6 +175,12 @@ final class AppSettings {
             redactKinds = Set(SensitiveKind.allCases)
         }
         translationTarget = defaults.string(forKey: Key.translationTarget)
+        recordFPS = defaults.object(forKey: Key.recordFPS) as? Int == 60 ? 60 : 30
+        recordCountdown = min(10, max(0, defaults.object(forKey: Key.recordCountdown) as? Int ?? 3))
+        microphoneID = defaults.string(forKey: Key.microphoneID)
+        recordFormat = RecordingFormat(rawValue: defaults.string(forKey: Key.recordFormat) ?? "") ?? .mp4
+        clickHighlight = defaults.bool(forKey: Key.clickHighlight)
+        showKeys = defaults.bool(forKey: Key.showKeys)
         lastRegion = defaults.data(forKey: Key.lastRegion).flatMap { try? JSONDecoder().decode(LastRegion.self, from: $0) }
         if let data = defaults.data(forKey: Key.toolStyles),
            let styles = try? JSONDecoder().decode([String: AnnotationStyle].self, from: data) {
@@ -174,6 +198,19 @@ final class AppSettings {
     func setStyle(_ style: AnnotationStyle, for tool: AnnotationTool) {
         toolStyleCache[tool.rawValue] = style
         if let data = try? JSONEncoder().encode(toolStyleCache) { defaults.set(data, forKey: Key.toolStyles) }
+    }
+
+    /// 录屏、录音的子文件夹。名字跟第一次用时的界面语言（中文「录屏」「录音」，英文「Recordings」「Audio」），之后记住不变。
+    func folder(_ kind: RecordingFolder) -> URL {
+        let key = kind == .recordings ? Key.recordingsFolder : Key.audioFolder
+        let name: String
+        if let saved = defaults.string(forKey: key), !saved.isEmpty, !saved.contains("/") {
+            name = saved
+        } else {
+            name = kind.defaultName(chinese: L10n.isChinese)
+            defaults.set(name, forKey: key)
+        }
+        return saveFolder.appendingPathComponent(name, isDirectory: true)
     }
 
     func resetShortcuts() {

@@ -13,6 +13,8 @@ enum DebugAutomation {
     }
 
     static var lastSaved: URL?
+    static var lastTrimmed: URL?
+    static var lastTrimError: String?
     static weak var history: HistoryStore?
     static var lastSearch: [String]?
 
@@ -70,6 +72,8 @@ enum DebugAutomation {
             if let v = value("format"), let format = ImageFormat(rawValue: v) { settings.format = format }
             if let v = value("thumbnail") { settings.thumbnailEnabled = v == "1" }
             if let v = value("delay").flatMap(Double.init) { settings.delaySeconds = v }
+            if let v = value("fps").flatMap(Int.init) { settings.recordFPS = v == 60 ? 60 : 30 }
+            if let v = value("countdown").flatMap(Int.init) { settings.recordCountdown = min(10, max(0, v)) }
         case "/redo":
             view?.canvasController?.redo()
         case "/undo":
@@ -84,6 +88,84 @@ enum DebugAutomation {
             coordinator.session?.cancel()
         case "/pins":
             if value("do") == "closeAll" { coordinator.pins.closeAll() }
+        case "/record":
+            // 录屏：do=start 时按 display、x、y、w、h（屏内坐标，点）选区域，或 window=<App 名> 选窗口；
+            // format=mp4/gif，audio=1 系统声音，mic=1 麦克风，clicks=1 点击高亮，keys=1 显示按键。
+            switch value("do") {
+            case "start":
+                let (layout, _) = ScreenCapturer.currentLayout()
+                let name = value("display") ?? "primary"
+                guard let display = name == "primary" ? layout.displays.first(where: { $0.frame.origin == .zero })
+                                                      : layout.displays.first(where: { $0.frame.origin != .zero }) else { break }
+                var options = RecordingOptions(format: RecordingFormat(rawValue: value("format") ?? "") ?? .mp4,
+                                               clickHighlight: value("clicks") == "1", showKeys: value("keys") == "1")
+                options.systemAudio = value("audio") == "1"
+                options.microphone = value("mic") == "1"
+                let target: RecordTarget
+                if let owner = value("window") {
+                    let ids = ScreenCapturer.windowIDs(ownedBy: owner)
+                    guard let entry = ScreenCapturer.visibleWindows().first(where: { ids.contains($0.id) }) else { break }
+                    target = .window(id: entry.id, display: display,
+                                     frame: layout.localRect(fromGlobalTopLeft: entry.frame, on: display))
+                } else {
+                    guard let x = number("x"), let y = number("y"), let w = number("w"), let h = number("h") else { break }
+                    target = .area(display: display, rect: CGRect(x: x, y: y, width: w, height: h))
+                }
+                coordinator.recording.debugStart(target, options: options)
+            case "pause": coordinator.recording.togglePause()
+            case "stop": coordinator.recording.stop()
+            case "flash":
+                if let x = number("x"), let y = number("y") { coordinator.recording.debugFlash(at: CGPoint(x: x, y: y)) }
+            case "key":
+                let code = value("code").flatMap(UInt16.init) ?? VirtualKey.a
+                var modifiers: KeyModifiers = []
+                if value("cmd") == "1" { modifiers.insert(.command) }
+                if value("shift") == "1" { modifiers.insert(.shift) }
+                coordinator.recording.keys.show(KeyCombo(keyCode: code, modifiers: modifiers))
+            default: break
+            }
+        case "/audio":
+            switch value("do") {
+            case "start": coordinator.audio.debugStart(systemAudio: value("audio") == "1", microphone: value("mic") == "1")
+            case "stop": coordinator.audio.stop()
+            default: break
+            }
+        case "/annotate":
+            switch value("do") {
+            case "toggle": coordinator.annotator.toggle()
+            case "tool":
+                if let raw = value("name"), let tool = AnnotationTool(rawValue: raw) { coordinator.annotator.model.tool = tool }
+            case "stroke":
+                if let x1 = number("x1"), let y1 = number("y1"), let x2 = number("x2"), let y2 = number("y2") {
+                    coordinator.annotator.debugStroke(from: CGPoint(x: x1, y: y1), to: CGPoint(x: x2, y: y2))
+                }
+            case "undo": coordinator.annotator.undo()
+            default: break
+            }
+        case "/trim":
+            // 把最近一次录屏剪成 [start, end) 另存一份。
+            guard let url = coordinator.recording.lastRecording ?? coordinator.audio.lastRecording,
+                  let start = value("start").flatMap(Double.init), let end = value("end").flatMap(Double.init) else { break }
+            let output = MediaProcessing.trimmedURL(for: url)
+            Task { @MainActor in
+                do {
+                    if url.pathExtension == "gif" {
+                        try MediaProcessing.trimGIF(url, start: start, end: end, to: output)
+                    } else {
+                        try await MediaProcessing.trim(url, start: start, end: end, to: output)
+                    }
+                    lastTrimmed = output
+                } catch {
+                    lastTrimError = error.localizedDescription
+                }
+                writeStatus(coordinator: coordinator)
+            }
+            return
+        case "/openPreview":
+            if let url = coordinator.recording.lastRecording ?? coordinator.audio.lastRecording {
+                let kind: ThumbnailController.Kind = url.pathExtension == "gif" ? .gif : url.pathExtension == "m4a" ? .audio : .video
+                coordinator.preview.open(url, kind: kind)
+            }
         default:
             break
         }
@@ -128,6 +210,18 @@ enum DebugAutomation {
             status["recentCount"] = history.recent(5).count
         }
         if let lastSearch { status["lastSearch"] = lastSearch }
+        status["recordState"] = coordinator.recording.state.rawValue
+        status["recordPaused"] = coordinator.recording.isPaused
+        status["recordElapsed"] = coordinator.recording.elapsed
+        if let url = coordinator.recording.lastRecording { status["lastRecording"] = url.path }
+        if let error = coordinator.recording.lastError { status["recordError"] = error }
+        status["audioState"] = coordinator.audio.state.rawValue
+        if let url = coordinator.audio.lastRecording { status["lastAudio"] = url.path }
+        if let error = coordinator.audio.lastError { status["audioError"] = error }
+        status["annotating"] = coordinator.annotator.isActive
+        status["annotationItems"] = coordinator.annotator.itemCount
+        if let lastTrimmed { status["lastTrimmed"] = lastTrimmed.path }
+        if let lastTrimError { status["trimError"] = lastTrimError }
         // 自己的窗口（不碰别的 App）：标题、位置，和附在面板上的窗口里能读到的文字。
         status["ownWindows"] = NSApp.windows.filter(\.isVisible).map { window -> [String: Any] in
             var info: [String: Any] = ["title": window.title, "class": String(describing: type(of: window)),

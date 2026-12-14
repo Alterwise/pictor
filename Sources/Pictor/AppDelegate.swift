@@ -58,7 +58,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         statusItem.onCopyRecent = { url in
             if let image = HistoryStore.loadImage(url) { ImageOutput.copy(image) }
         }
+        statusItem.onStopRecording = { [weak self] in
+            guard let self else { return }
+            if coordinator.audio.isActive { coordinator.audio.stop() } else { coordinator.recording.stop() }
+        }
+        statusItem.onTogglePause = { [weak self] in self?.coordinator.recording.togglePause() }
         self.statusItem = statusItem
+
+        // 录屏、录音：菜单栏红点加计时；录屏时才注册 ⌃P。
+        coordinator.recording.onIndicator = { [weak self] indicator in self?.statusItem?.setRecording(indicator) }
+        coordinator.audio.onIndicator = { [weak self] indicator in self?.statusItem?.setRecording(indicator) }
+        coordinator.recording.onStateChanged = { [weak self] in
+            // 不在快捷键的回调里直接重新注册，放到下一轮。
+            DispatchQueue.main.async { self?.registerHotkeys() }
+        }
+        coordinator.preview.onSaved = { _ in }
 
         hotkeys.onAction = { [weak self] action in self?.perform(action) }
         registerHotkeys()
@@ -82,10 +96,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    /// 只注册已经交付的功能的快捷键；菜单里暂停了就全部注销。
+    /// 只注册已经交付的功能的快捷键；菜单里暂停了就全部注销。⌃P 只在录屏时注册，平时不占别的 App 的键。
     private func registerHotkeys() {
         hotkeys.setSuspended(settings.hotkeysPaused, for: .paused)
-        hotkeys.register(settings.shortcuts.activeBindings(upToPhase: AppInfo.deliveredPhase))
+        var bindings = settings.shortcuts.activeBindings(upToPhase: AppInfo.deliveredPhase)
+        if !coordinator.recording.isRecording { bindings[.pauseRecording] = nil }
+        hotkeys.register(bindings)
     }
 
     private func perform(_ action: HotkeyAction) {

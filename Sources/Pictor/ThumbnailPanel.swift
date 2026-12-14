@@ -5,14 +5,20 @@ import PictorCore
 /// 过几秒自动消失，鼠标放在上面时不消失。
 @MainActor
 final class ThumbnailController {
+    /// 缩略图对应的文件是什么：截图点开重新编辑；录屏、GIF、录音点开预览和剪头尾。
+    enum Kind { case image, video, gif, audio }
+
     struct Item {
         let image: CGImage
         let scale: CGFloat
         let fileURL: URL
         let screen: NSScreen
+        var kind: Kind = .image
     }
 
     var onReedit: ((Item) -> Void)?
+    /// 点开录屏、GIF、录音。
+    var onOpenMedia: ((Item) -> Void)?
     var onPin: ((Item) -> Void)?
     private var panel: ThumbnailPanel?
     var isVisible: Bool { panel?.isVisible ?? false }
@@ -26,7 +32,7 @@ final class ThumbnailController {
         }
         panel.onReedit = { [weak self] in
             self?.dismiss()
-            self?.onReedit?(item)
+            if item.kind == .image { self?.onReedit?(item) } else { self?.onOpenMedia?(item) }
         }
         panel.onPin = { [weak self] in
             self?.dismiss()
@@ -82,7 +88,13 @@ final class ThumbnailPanel: NSPanel {
     private func handle(_ button: ThumbnailView.Button) {
         switch button {
         case .copy:
-            ImageOutput.copy(item.image)
+            if item.kind == .image {
+                ImageOutput.copy(item.image)
+            } else {
+                // 录屏、录音复制的是文件本身，能直接粘到聊天窗口和 Finder。
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.writeObjects([item.fileURL as NSURL])
+            }
             onClose?()
         case .pin:
             onPin?()
@@ -136,11 +148,14 @@ final class ThumbnailView: NSView, NSDraggingSource {
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
+    /// 录屏、录音不能钉到屏幕上，少一个钉图按钮。
+    private var buttons: [Button] { item.kind == .image ? Button.allCases : [.copy, .finder, .close] }
+
     private func buttonRects() -> [(Button, NSRect)] {
         let size: CGFloat = 26, gap: CGFloat = 6
-        let total = CGFloat(Button.allCases.count) * size + CGFloat(Button.allCases.count - 1) * gap
+        let total = CGFloat(buttons.count) * size + CGFloat(buttons.count - 1) * gap
         var x = (bounds.width - total) / 2
-        return Button.allCases.map { button in
+        return buttons.map { button in
             defer { x += size + gap }
             return (button, NSRect(x: x, y: 8, width: size, height: size))
         }
@@ -163,6 +178,7 @@ final class ThumbnailView: NSView, NSDraggingSource {
         let border = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 10, yRadius: 10)
         border.lineWidth = 1
         border.stroke()
+        if item.kind == .video || item.kind == .gif, !hovering { drawPlayBadge() }
         guard hovering else { return }
         NSColor.black.withAlphaComponent(0.25).setFill()
         bounds.fill()
@@ -181,6 +197,20 @@ final class ThumbnailView: NSView, NSDraggingSource {
                                        width: tinted.size.width, height: tinted.size.height))
             }
         }
+    }
+
+    /// 录屏、GIF 的缩略图中间画一个播放标记。
+    private func drawPlayBadge() {
+        let rect = NSRect(x: bounds.midX - 18, y: bounds.midY - 18, width: 36, height: 36)
+        NSColor.black.withAlphaComponent(0.55).setFill()
+        NSBezierPath(ovalIn: rect).fill()
+        let triangle = NSBezierPath()
+        triangle.move(to: NSPoint(x: rect.minX + 14, y: rect.minY + 10))
+        triangle.line(to: NSPoint(x: rect.minX + 14, y: rect.maxY - 10))
+        triangle.line(to: NSPoint(x: rect.maxX - 9, y: rect.midY))
+        triangle.close()
+        NSColor.white.setFill()
+        triangle.fill()
     }
 
     override func mouseEntered(with event: NSEvent) {

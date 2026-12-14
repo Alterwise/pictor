@@ -4,7 +4,7 @@ import PictorCore
 
 /// 设置窗口的各页。窗口顶上的工具栏里一页一个图标，跟系统自带 App 的设置窗口一样。
 enum SettingsTab: String, CaseIterable {
-    case general, shortcuts, capture, output, recognition, permissions, about
+    case general, shortcuts, capture, record, output, recognition, permissions, about
 
     var title: String { L10n.text("settings.tab.\(rawValue)") }
 
@@ -13,6 +13,7 @@ enum SettingsTab: String, CaseIterable {
         case .general: return "gearshape"
         case .shortcuts: return "keyboard"
         case .capture: return "viewfinder"
+        case .record: return "record.circle"
         case .output: return "square.and.arrow.down"
         case .recognition: return "text.viewfinder"
         case .permissions: return "hand.raised"
@@ -26,9 +27,10 @@ enum SettingsTab: String, CaseIterable {
         case .general: return NSSize(width: 640, height: 400)
         case .shortcuts: return NSSize(width: 640, height: 640)
         case .capture: return NSSize(width: 640, height: 600)
+        case .record: return NSSize(width: 640, height: 330)
         case .output: return NSSize(width: 640, height: 480)
         case .recognition: return NSSize(width: 640, height: 560)
-        case .permissions: return NSSize(width: 640, height: 300)
+        case .permissions: return NSSize(width: 640, height: 340)
         case .about: return NSSize(width: 640, height: L10n.isChinese ? 600 : 470)
         }
     }
@@ -57,6 +59,7 @@ struct SettingsPane: View {
         case .general: GeneralSettings(settings: settings)
         case .shortcuts: ShortcutSettings(settings: settings, onRecordingChanged: context.onRecordingChanged)
         case .capture: CaptureSettings(settings: settings)
+        case .record: RecordSettings(settings: settings)
         case .output: OutputSettings(settings: settings)
         case .recognition: RecognitionSettings(settings: settings)
         case .permissions: PermissionSettings(permission: context.permission)
@@ -436,10 +439,54 @@ private struct RecognitionSettings: View {
     }
 }
 
+// MARK: - 录制
+
+private struct RecordSettings: View {
+    @Bindable var settings: AppSettings
+    private let microphones = MicrophonePermission.devices()
+
+    var body: some View {
+        Form {
+            Section {
+                Picker(selection: $settings.recordFPS) {
+                    Text("30").tag(30)
+                    Text("60").tag(60)
+                } label: {
+                    SettingLabel(title: L10n.text("settings.record.fps"), detail: L10n.text("settings.record.fpsHint"))
+                }
+                .pickerStyle(.segmented)
+                .frame(maxWidth: 360)
+                LabeledContent {
+                    Stepper(value: $settings.recordCountdown, in: 0...10) {
+                        Text(settings.recordCountdown == 0 ? L10n.text("settings.record.noCountdown")
+                                                           : L10n.format("settings.seconds", settings.recordCountdown))
+                            .monospacedDigit()
+                    }
+                } label: {
+                    SettingLabel(title: L10n.text("settings.record.countdown"), detail: L10n.text("settings.record.countdownHint"))
+                }
+                Picker(selection: Binding(get: { settings.microphoneID ?? "" }, set: { settings.microphoneID = $0.isEmpty ? nil : $0 })) {
+                    Text(L10n.text("settings.record.systemMicrophone")).tag("")
+                    ForEach(microphones, id: \.id) { device in
+                        Text(device.name).tag(device.id)
+                    }
+                } label: {
+                    SettingLabel(title: L10n.text("settings.record.microphone"), detail: L10n.text("settings.record.microphoneHint"))
+                }
+            } footer: {
+                SettingFooter(text: L10n.text("settings.record.footer"))
+            }
+        }
+        .formStyle(.grouped)
+    }
+}
+
 // MARK: - 权限
 
 private struct PermissionSettings: View {
     let permission: ScreenPermission
+    @State private var microphone = MicrophonePermission.isGranted
+    @State private var inputMonitoring = InputMonitoringPermission.isGranted
 
     var body: some View {
         Form {
@@ -448,11 +495,25 @@ private struct PermissionSettings: View {
                     permission.request()
                     permission.openSystemSettings()
                 }
+                row(title: L10n.text("permission.microphone"), detail: L10n.text("permission.microphoneHint"), granted: microphone) {
+                    Task { @MainActor in
+                        if await MicrophonePermission.request() { microphone = true } else { MicrophonePermission.openSettings() }
+                    }
+                }
+                row(title: L10n.text("permission.inputMonitoring"), detail: L10n.text("permission.inputMonitoringHint"),
+                    granted: inputMonitoring) {
+                    InputMonitoringPermission.request()
+                    InputMonitoringPermission.openSettings()
+                }
             } footer: {
                 SettingFooter(text: L10n.text("permission.footer"))
             }
         }
         .formStyle(.grouped)
+        .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { _ in
+            microphone = MicrophonePermission.isGranted
+            inputMonitoring = InputMonitoringPermission.isGranted
+        }
     }
 
     private func row(title: String, detail: String, granted: Bool, open: @escaping () -> Void) -> some View {
@@ -551,7 +612,7 @@ private struct WeChatQRCode: View {
 
 enum AppInfo {
     /// 当前版本做到了第几期。没做到的功能不注册快捷键，菜单里灰显。
-    static let deliveredPhase = 2
+    static let deliveredPhase = 3
 
     static var version: String {
         let short = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev"

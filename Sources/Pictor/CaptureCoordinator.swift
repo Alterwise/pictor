@@ -9,6 +9,10 @@ final class CaptureCoordinator {
     let pins = PinManager()
     let thumbnail = ThumbnailController()
     let recognitionPanel = RecognitionPanelController()
+    let preview = MediaPreviewController()
+    private(set) lazy var recording = RecordingController(settings: settings, thumbnail: thumbnail)
+    private(set) lazy var audio = AudioRecordingController(settings: settings, thumbnail: thumbnail)
+    let annotator = ScreenAnnotator()
     private let countdown = CountdownHUD()
     private(set) var session: CaptureSession?
     private var starting = false
@@ -29,8 +33,12 @@ final class CaptureCoordinator {
             pins.pin(item.image, scale: item.scale, at: CGRect(x: visible.midX - size.width / 2, y: visible.midY - size.height / 2,
                                                               width: size.width, height: size.height))
         }
+        thumbnail.onOpenMedia = { [weak self] item in self?.preview.open(item.fileURL, kind: item.kind) }
         pins.onReedit = { [weak self] image, scale in self?.reedit(image: image, scale: scale, overwrite: nil) }
         pins.onRecognize = { [weak self] image, frame in self?.recognize(image, near: frame, translate: false) }
+        // 屏幕标注的窗口要录进视频；录制中开关标注时更新录屏的过滤器。
+        recording.extraIncludedWindows = { [weak self] in self?.annotator.windowNumbers ?? [] }
+        annotator.onWindowsChanged = { [weak self] in self?.recording.refreshIncludedWindows() }
     }
 
     var isBusy: Bool { session != nil || starting }
@@ -53,6 +61,21 @@ final class CaptureCoordinator {
             } else {
                 countdown.start(seconds: Int(settings.delaySeconds)) { [weak self] in self?.start(.area) }
             }
+        case .recordScreen:
+            // 没在录：选范围；控制条开着：开始；正在录或倒数：停止。
+            switch recording.state {
+            case .idle:
+                guard !audio.isActive else { return NSSound.beep() }
+                start(.area, purpose: .record)
+            case .setup: recording.confirmSetup()
+            case .countdown, .recording: recording.stop()
+            case .finishing: break
+            }
+        case .pauseRecording: recording.togglePause()
+        case .recordAudio:
+            guard !recording.isActive else { return NSSound.beep() }
+            audio.toggle()
+        case .screenAnnotate: annotator.toggle()
         default: NSSound.beep()
         }
     }
@@ -86,6 +109,7 @@ final class CaptureCoordinator {
 
     private func present(_ session: CaptureSession, overwrite: URL? = nil) {
         self.session = session
+        session.onRecordTarget = { [weak self] target in self?.recording.begin(target) }
         session.onComplete = { [weak self] result in
             guard let self else { return }
             self.session = nil

@@ -4,7 +4,7 @@ import PictorCore
 /// 菜单栏图标和菜单：功能按分组列出，旁边显示快捷键；还没做好的功能灰显并标「第 N 期」。
 @MainActor
 final class StatusItemController: NSObject, NSMenuDelegate {
-    private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+    private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     private let permission: ScreenPermission
     private let settings: AppSettings
     private let menu = NSMenu()
@@ -16,6 +16,9 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     /// 最近的截图（文件、小缩略图），菜单里列出来，点一下复制。
     var recentProvider: (() -> [(URL, NSImage?)])?
     var onCopyRecent: ((URL) -> Void)?
+    var onStopRecording: (() -> Void)?
+    var onTogglePause: (() -> Void)?
+    private var indicator: RecordingIndicator?
 
     init(permission: ScreenPermission, settings: AppSettings) {
         self.permission = permission
@@ -33,8 +36,42 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         rebuildMenu()
     }
 
+    /// 录屏、录音时图标变成红点，旁边显示录了多久；nil 时恢复。
+    func setRecording(_ indicator: RecordingIndicator?) {
+        self.indicator = indicator
+        guard let button = statusItem.button else { return }
+        if let indicator {
+            let config = NSImage.SymbolConfiguration(pointSize: 13, weight: .bold)
+                .applying(.init(paletteColors: [indicator.paused ? .systemOrange : .systemRed]))
+            let symbol = indicator.paused ? "pause.circle.fill" : "record.circle.fill"
+            button.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?.withSymbolConfiguration(config)
+            button.imagePosition = .imageLeading
+            button.title = " " + DurationText.clock(indicator.elapsed)
+            button.font = .monospacedDigitSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
+        } else {
+            button.image = StatusIcon.make()
+            button.title = ""
+            button.imagePosition = .imageOnly
+        }
+    }
+
     private func rebuildMenu() {
         menu.removeAllItems()
+        if let indicator {
+            let stop = NSMenuItem(title: L10n.text(indicator.kind == .audio ? "menu.stopAudio" : "menu.stopRecording"),
+                                  action: #selector(stopRecording), keyEquivalent: "")
+            stop.target = self
+            stop.image = symbol("stop.circle")
+            menu.addItem(stop)
+            if indicator.kind == .screen {
+                let pause = NSMenuItem(title: L10n.text(indicator.paused ? "record.resume" : "record.pause"),
+                                       action: #selector(togglePauseRecording), keyEquivalent: "")
+                pause.target = self
+                pause.image = symbol(indicator.paused ? "play.circle" : "pause.circle")
+                menu.addItem(pause)
+            }
+            menu.addItem(.separator())
+        }
         if !permission.isGranted {
             let warning = NSMenuItem(title: L10n.text("menu.needsPermission"), action: #selector(showOnboarding), keyEquivalent: "")
             warning.target = self
@@ -120,6 +157,8 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     }
 
     @objc private func togglePause() { settings.hotkeysPaused.toggle() }
+    @objc private func stopRecording() { onStopRecording?() }
+    @objc private func togglePauseRecording() { onTogglePause?() }
     @objc private func copyRecent(_ sender: NSMenuItem) {
         if let url = sender.representedObject as? URL { onCopyRecent?(url) }
     }
