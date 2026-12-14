@@ -29,7 +29,7 @@ enum AccessibilityPermission {
 }
 
 /// ⌃⇧L 滚动长截图：选好区域后遮罩让出鼠标，用户自己滚（或点「自动滚动」），后台每秒约 10 帧采集这块区域，
-/// 按行指纹对齐拼接，旁边显示变长的预览；点「完成」后长图进入标注工具条。
+/// 按行指纹对齐拼接，旁边预览整张长图（越长缩得越小，跟着最新接上的内容滚）；点「完成」后长图进入标注工具条。
 @MainActor
 final class ScrollCaptureController {
     enum State: String { case idle, capturing }
@@ -46,13 +46,14 @@ final class ScrollCaptureController {
     private var stitcher = ScrollStitcher(frameHeight: 1)
     /// 同一行两帧之间每块亮度允许差多少（截图常有 1～2 级抖动）。
     static let tolerance = 6
-    private var firstFrame: CGImage?
-    private var firstIndex = 0
-    private var strips: [Int: CGImage] = [:]
-    private var latestFrame: CGImage?
+    private var pieces = ScrollPieces(width: 1)
     private var pixelWidth = 0
     private var autoTask: Task<Void, Never>?
-    private var lastPreview = 0.0
+    /// 预览最多每 0.3 秒刷一次；间隔没到就约到点再刷，最后接上的那段不会漏掉。
+    private var previewThrottle = RefreshThrottle(interval: 0.3)
+    /// 第几次长截图：上一次约好的预览刷新到点时，已经换成新的一次就不刷。
+    private var session = 0
+    private var appendCount = 0
     /// 拼好了：长图和每点几像素（交给标注工具条）。
     var onFinished: ((CGImage, CGFloat) -> Void)?
 
@@ -77,9 +78,10 @@ final class ScrollCaptureController {
         self.rect = frame.sourceRect
         pixelWidth = frame.pixelWidth
         stitcher = ScrollStitcher(frameHeight: frame.pixelHeight, tolerance: Self.tolerance)
-        firstFrame = nil
-        strips = [:]
-        latestFrame = nil
+        pieces = ScrollPieces(width: frame.pixelWidth)
+        appendCount = 0
+        previewThrottle.reset()
+        session += 1
         debugDumped = 0
         lastDumpedRows = []
         model = ScrollCaptureModel()
@@ -98,6 +100,8 @@ final class ScrollCaptureController {
                                      onDone: { [weak self] in self?.finish() },
                                      onCancel: { [weak self] in self?.cancel() })
         let host = NSHostingView(rootView: view)
+        // 面板大小由这里定：不让 SwiftUI 按内容的最小尺寸撑大窗口（文字在极窄宽度下折很多行，算出来的最小高度会超过屏幕）。
+        host.sizingOptions = []
         let size = NSSize(width: 250, height: min(560, max(380, rect.height)))
         let panel = KeyablePanel(contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless, .nonactivatingPanel],
                                  backing: .buffered, defer: false)
@@ -164,28 +168,17 @@ final class ScrollCaptureController {
         if settings.automationEnabled, debugDumped < 16, rows != lastDumpedRows { dumpForDebug(buffer); lastDumpedRows = rows }
         let previousReference = stitcher.referenceIndex
         let result = stitcher.add(rows)
+        let changed = pieces.record(result, stitcher: stitcher, previousReference: previousReference, rowCount: rows.count) {
+            ScrollFrameOutput.image(of: buffer, rows: $0)
+        }
         switch result {
         case .first:
-            firstIndex = stitcher.referenceIndex
-            firstFrame = ScrollFrameOutput.image(of: buffer, rows: 0..<rows.count)
-            latestFrame = firstFrame
             model.status = .scrollPlease
-        case let .appended(added):
-            // 新接上的是底栏上面那几行。
-            let bottom = stitcher.frameHeight - stitcher.footer
-            strips[stitcher.referenceIndex] = ScrollFrameOutput.image(of: buffer, rows: (bottom - added)..<bottom)
-            latestFrame = ScrollFrameOutput.image(of: buffer, rows: 0..<rows.count)
+        case .appended:
+            appendCount += 1
             model.status = .growing
         case .unchanged:
-            // 拼接器把基准换成了这一帧（画面没变，但第一帧里一闪而过的东西没了）：底栏和还没接过内容时的第一屏都从这一帧取。
-            if stitcher.referenceIndex != previousReference {
-                let image = ScrollFrameOutput.image(of: buffer, rows: 0..<rows.count)
-                latestFrame = image
-                if stitcher.plan.segments.count == 1 {
-                    firstFrame = image
-                    firstIndex = stitcher.referenceIndex
-                }
-            }
+            break
         case .mismatch:
             model.status = .mismatch
         case .reachedLimit:
@@ -193,11 +186,35 @@ final class ScrollCaptureController {
             stopAuto()
         }
         model.height = stitcher.height
-        let now = ProcessInfo.processInfo.systemUptime
-        if result != .unchanged, now - lastPreview > 0.3 {
-            lastPreview = now
-            model.preview = compose(maxWidth: 220)
+        if changed { requestPreview() }
+    }
+
+    private func requestPreview() {
+        switch previewThrottle.request(at: ProcessInfo.processInfo.systemUptime) {
+        case .now:
+            updatePreview()
+        case let .after(wait):
+            let session = self.session
+            DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self] in
+                guard let self, self.session == session, self.state == .capturing else { return }
+                self.previewThrottle.fire(at: ProcessInfo.processInfo.systemUptime)
+                self.updatePreview()
+            }
+        case .pending:
+            break
         }
+    }
+
+    private func updatePreview() {
+        let size = CGSize(width: pixelWidth, height: stitcher.height)
+        let scale = display?.scale ?? 2
+        // 缩略图按预览里实际显示的宽度画（乘上预览所在屏幕的倍数），不多画也不糊。
+        let viewport = model.previewViewport.width > 0 ? model.previewViewport : CGSize(width: 214, height: 300)
+        let layout = ScrollPreviewLayout(viewport: viewport, minWidth: ScrollPreviewScrollView.minWidth, maxScale: 1 / scale)
+        let width = (layout.displaySize(forImage: size).width * (panel?.backingScaleFactor ?? 2)).rounded(.up)
+        guard let image = pieces.compose(stitcher, maxWidth: max(1, width)) else { return }
+        model.preview = ScrollPreviewFrame(image: image, imageSize: size, pixelsPerPoint: scale,
+                                           latest: stitcher.latestAdded, appendCount: appendCount)
     }
 
     private var debugDumped = 0
@@ -211,40 +228,6 @@ final class ScrollCaptureController {
               let data = ImageOutput.pngData(image) else { return }
         try? data.write(to: folder.appendingPathComponent(String(format: "frame-%02d.png", debugDumped)))
         debugDumped += 1
-    }
-
-    /// 按拼接方案把各段接起来。maxWidth 不为空时缩小（预览用）。
-    func compose(maxWidth: CGFloat? = nil) -> CGImage? {
-        let plan = stitcher.plan
-        guard plan.height > 0, let firstFrame else { return nil }
-        let factor = maxWidth.map { min(1, $0 / CGFloat(pixelWidth)) } ?? 1
-        let width = max(1, Int(CGFloat(pixelWidth) * factor)), height = max(1, Int(CGFloat(plan.height) * factor))
-        guard let ctx = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
-                                  space: CGColorSpace(name: CGColorSpace.sRGB)!,
-                                  bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue)
-        else { return nil }
-        ctx.interpolationQuality = factor < 1 ? .medium : .none
-        var y = 0
-        for segment in plan.segments {
-            let source: CGImage?
-            var rows = segment.rows
-            if segment.frame == firstIndex {
-                source = firstFrame
-            } else if segment.frame == stitcher.referenceIndex, rows.upperBound == stitcher.frameHeight, stitcher.footer > 0,
-                      segment.rows.count == stitcher.footer {
-                source = latestFrame
-            } else {
-                source = strips[segment.frame]
-                rows = 0..<segment.rows.count
-            }
-            guard let source, let piece = source.cropping(to: CGRect(x: 0, y: rows.lowerBound, width: pixelWidth, height: rows.count))
-            else { y += segment.rows.count; continue }
-            // CGContext 原点在左下：从上往下排。
-            let top = CGFloat(y) * factor, h = CGFloat(segment.rows.count) * factor
-            ctx.draw(piece, in: CGRect(x: 0, y: CGFloat(height) - top - h, width: CGFloat(width), height: h))
-            y += segment.rows.count
-        }
-        return ctx.makeImage()
     }
 
     // MARK: - 自动滚动
@@ -296,7 +279,7 @@ final class ScrollCaptureController {
 
     func finish() {
         guard state == .capturing else { return }
-        let image = compose()
+        let image = pieces.compose(stitcher)
         let scale = display?.scale ?? 2
         tearDown()
         if let image { onFinished?(image, scale) } else { NSSound.beep() }
@@ -372,7 +355,9 @@ final class ScrollCaptureModel {
     enum Status { case starting, scrollPlease, growing, mismatch, limit, failed }
     var status: Status = .starting
     var height = 0
-    var preview: CGImage?
+    var preview: ScrollPreviewFrame?
+    /// 预览区多大（点）：控制器按它决定缩略图画多宽。只给控制器读，变了不用重画面板。
+    @ObservationIgnored var previewViewport: CGSize = .zero
     var autoScrolling = false
     var needsAccessibility = false
 }
@@ -388,14 +373,9 @@ struct ScrollCaptureView: View {
             Label(L10n.text("scroll.title"), systemImage: "arrow.down.to.line.compact").font(.headline)
             ZStack(alignment: .top) {
                 RoundedRectangle(cornerRadius: 8).fill(Color.secondary.opacity(0.08))
-                if let preview = model.preview {
-                    ScrollView {
-                        Image(decorative: preview, scale: 1).resizable().scaledToFit()
-                    }
-                    // 图还短时靠上；变长后一直显示最下面新接上的部分。
-                    .defaultScrollAnchor(.top, for: .alignment)
-                    .defaultScrollAnchor(.bottom, for: .sizeChanges)
-                }
+                // 整张长图缩小显示，越长缩得越小；太长时在里面跟着最新接上的内容往下滚，往上翻看时暂停跟随。
+                ScrollPreview(frame: model.preview) { [model] size in model.previewViewport = size }
+                    .padding(6)
             }
             .frame(maxHeight: .infinity)
             Text(statusText)

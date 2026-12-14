@@ -94,6 +94,13 @@ public struct ScrollStitcher: Sendable {
 
     public var height: Int { plan.height }
 
+    /// 最近一次新接上的那段在长图里的行（预览里提示用）；还没接过内容时为空。
+    public var latestAdded: Range<Int>? {
+        guard body.count > 1, let last = body.last else { return nil }
+        let start = body.dropLast().reduce(0) { $0 + $1.rows.count }
+        return start..<(start + last.rows.count)
+    }
+
     /// 送进一帧，每行一个数当特征（0 是纯色行）。
     public mutating func add(_ rows: [UInt64]) -> Result {
         add(rows.map(RowSignature.init(fingerprint:)))

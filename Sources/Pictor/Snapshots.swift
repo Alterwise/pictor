@@ -163,9 +163,23 @@ enum Snapshots {
         let scrollModel = ScrollCaptureModel()
         scrollModel.status = .mismatch
         scrollModel.height = 4210
-        scrollModel.preview = sample
+        // 长到要在预览里滚动的一张图（示例图竖着接 6 遍）：看缩到最窄后宽度不变、停在最底下。
+        let tall: CGImage? = {
+            let w = sample.width, h = sample.height * 6
+            guard let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0,
+                                      space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue) else { return nil }
+            for i in 0..<6 { ctx.draw(sample, in: CGRect(x: 0, y: i * sample.height, width: w, height: sample.height)) }
+            return ctx.makeImage()
+        }()
+        if let tall {
+            scrollModel.preview = ScrollPreviewFrame(image: tall, imageSize: CGSize(width: tall.width, height: tall.height),
+                                                     pixelsPerPoint: 2, latest: (tall.height - sample.height / 3)..<tall.height,
+                                                     appendCount: 0)
+        }
         scrollModel.needsAccessibility = true
         let host = NSHostingView(rootView: ScrollCaptureView(model: scrollModel, onAuto: {}, onDone: {}, onCancel: {}))
+        host.sizingOptions = []  // 和正式面板一样：大小固定，不按内容撑大。
         let window = ScreenshotWindow(contentRect: NSRect(x: 0, y: 0, width: 250, height: 520), styleMask: [.borderless],
                                       backing: .buffered, defer: false)
         window.appearance = NSAppearance(named: .aqua)
