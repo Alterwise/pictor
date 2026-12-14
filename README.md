@@ -133,6 +133,104 @@ tccutil reset ScreenCapture io.github.maxiaoyancn.pictor
 **Pictor 会把截图传到网上吗？**
 不会。Pictor 不联网，图只存在你自己的电脑上。
 
+## 技术实现
+
+### 架构
+
+```mermaid
+%%{init: {"flowchart": {"nodeSpacing": 24, "rankSpacing": 36}}}%%
+flowchart TB
+    subgraph ENTRY["入口"]
+        direction LR
+        HK["全局快捷键<br/>Carbon 热键接口"] ~~~ MENU["菜单栏图标<br/>NSStatusItem"] ~~~ DBG["pictor:// 调试入口<br/>只在自测时打开"]
+    end
+
+    subgraph APP["Pictor：菜单栏 App（界面和系统调用）"]
+        direction LR
+        CAP["截图采集<br/>ScreenCapturer"] --> OVL["遮罩和原地标注<br/>OverlayWindow<br/>CanvasController"] --> OUT["导出和输出<br/>AnnotationRenderer<br/>ImageOutput"] --> AFTER["截完之后<br/>缩略图、贴图<br/>历史窗口"]
+        REC["识别面板<br/>文字、二维码<br/>翻译"]
+        UI["设置、欢迎页<br/>SwiftUI"]
+    end
+
+    subgraph CORE["PictorCore：纯逻辑（不依赖 AppKit，有单元测试）"]
+        direction LR
+        C1["ScreenLayout<br/>三套坐标换算"] ~~~ C2["SelectionGeometry<br/>选区、控制点<br/>窗口命中"] ~~~ C3["AnnotationDocument<br/>标注数据<br/>撤销重做"] ~~~ C4["ShortcutMap<br/>默认键、撞键<br/>保留键"]
+        C5["SensitiveDetector<br/>敏感信息识别"] ~~~ C6["HistoryIndex<br/>Retention、FileNamer<br/>历史、保留期、文件名"] ~~~ C7["TextLayout<br/>TranslationDirection<br/>ColorFormat"]
+    end
+
+    subgraph SYS["Apple 框架和系统服务"]
+        direction LR
+        F1["ScreenCaptureKit<br/>CoreGraphics"] ~~~ F2["Vision<br/>Translation"] ~~~ F3["Core Image<br/>ImageIO"] ~~~ F4["AppKit、SwiftUI<br/>NSPasteboard<br/>SMAppService"]
+    end
+
+    ENTRY --> APP
+    APP -- 调用 --> CORE
+    CORE ~~~ SYS
+    APP -- 调用 --> SYS
+```
+
+录屏、滚动长截图等第 3、4 期的模块做完后再补进这张图。
+
+### 一次区域截图怎么走完
+
+```mermaid
+%%{init: {"sequence": {"actorMargin": 20, "messageMargin": 28, "width": 120}}}%%
+sequenceDiagram
+    autonumber
+    actor U as 用户
+    participant H as 快捷键
+    participant C as 调度
+    participant S as 截图采集
+    participant O as 遮罩
+    participant E as 输出
+    participant A as 缩略图、历史
+
+    U->>H: 按 ⌃A
+    H->>C: 区域截图
+    C->>S: 定格
+    S->>S: 先取窗口列表
+    S->>S: 各屏并行截图
+    S-->>C: 定格图、屏幕排布、窗口
+    C->>O: 每屏盖一个遮罩
+    U->>O: 拖框，或单击窗口
+    opt 选中窗口
+        O->>S: 单窗口截图
+        S-->>O: 完整的窗口图
+    end
+    U->>O: 标注，按回车
+    O-->>C: 选区和标注
+    C->>E: 按像素裁图，叠标注
+    E->>E: 写剪贴板，存文件
+    E->>A: 浮出缩略图
+    A->>A: 后台识别文字，建索引
+```
+
+### 关键原理
+
+- **先定格，再框选。** 按下快捷键的一瞬间，用 ScreenCaptureKit 把每块屏并行各截一张原始分辨率的图，遮罩把这张图当背景铺满屏幕。之后框选、标注都在这张静止的图上做，所以菜单、悬停提示这种一动就没的也能截到。导出时直接按像素从这张图里裁，不会再截一次屏。
+- **遮罩不抢焦点。** 遮罩是 `.nonactivatingPanel` 样式的 NSPanel，层级是 `.screenSaver`，每块屏一个。它能收键盘和鼠标，但不会把 Pictor 变成前台 App，原来前台 App 的菜单和焦点都不变。
+- **三套坐标。** AppKit 的全局坐标原点在主屏左下角，CoreGraphics 和 ScreenCaptureKit 的原点在主屏左上角，遮罩里的视图用每块屏自己的左上角；Retina 屏上 1 点是 2 像素。换算全部集中在 Core 的 ScreenLayout 和 SelectionGeometry 里，有单元测试，多块屏、缩放比不同的屏混着用也对得上。
+- **窗口截图。** 鼠标下是哪个窗口，用 CGWindowList 按从前到后的顺序查，列表在遮罩出现前取好。真正出图用 ScreenCaptureKit 的单窗口过滤器 `SCContentFilter(desktopIndependentWindow:)`，所以被别的窗口挡住的部分也完整。带阴影时四周多截一圈，再按透明像素裁掉多余的边，阴影外是透明的。
+- **标注是数据，不是像素。** 每个标注是 AnnotationDocument 里的一条记录，撤销重做保存整份快照，删掉一个序号后面的自动重排。屏幕显示和最终导出用同一个 AnnotationRenderer 画，屏幕上看到的就是导出的样子。马赛克和模糊先用 Core Image 对整张定格图做一次像素化、高斯模糊并缓存，标注只是按矩形或画笔路径把这一层盖上去，拖动时不卡。
+- **全局快捷键不要辅助功能权限。** 用 Carbon 的 RegisterEventHotKey 注册，系统只把注册过的组合键交给 Pictor，不用监听全部键盘输入。没有录屏权限、功能还没交付、勾了「暂停快捷键」时都不注册，不白占别的 App 的键。改键时 ShortcutMap 检查撞键和系统保留键（切换输入法、聚焦搜索、系统截图、常用编辑键）。
+- **识别和翻译都在本机。** 文字用 Vision 的 `VNRecognizeTextRequest`（准确模式，简繁中英日韩），Core 的 TextLayout 把同一行的碎片按位置拼回一行；二维码用 `VNDetectBarcodesRequest`。翻译用系统 Translation 框架离线翻译，只做中英互译，系统只需要中文、英文两个语言包。
+- **自动打码。** 识别出文字后，SensitiveDetector 用正则找邮箱、手机号、IP、密钥，身份证号再验校验位，银行卡号再过 Luhn 校验，减少误报；重叠的命中按优先级取舍。每处命中变成一个马赛克标注，一步就能撤销。
+- **历史搜索。** 监视保存文件夹（DispatchSource），有新图就在后台用 Vision 识别文字，写进 `~/Library/Application Support/Pictor/history-index.json`。搜索同时匹配图里的文字和文件名里的日期。
+- **输出。** ImageIO 编码 PNG、JPG、HEIC（JPG 没有透明通道，铺白底）；剪贴板同时放 PNG 和 TIFF，粘到哪都认。缩略图实现了拖拽源，拖出去的是真实文件。
+- **更新不用重新授权。** 临时签名（ad-hoc），签名的指定要求只认 Bundle ID。macOS 按指定要求认 App 的隐私权限，所以重新编译安装后录屏权限还在。
+- **只用 Apple 框架。** 没有第三方依赖，也没有 Xcode 工程文件：整个工程是一个 Swift Package，脚本把编出来的可执行文件拼成 .app，编成通用二进制并签名。
+
+### 代码结构
+
+| 位置 | 内容 |
+|---|---|
+| `Sources/PictorCore` | 纯逻辑（Swift 6 语言模式）：快捷键表、屏幕坐标和选区几何、标注文档、工具条摆放、文件名、保留期、敏感信息识别、识别结果拼行、翻译方向、颜色格式、历史索引 |
+| `Sources/Pictor` | 菜单栏 App（AppKit + SwiftUI）：截图采集、遮罩和工具条、标注绘制、输出、贴图、缩略图、识别面板、历史窗口、设置、欢迎页 |
+| `Tests/PictorCoreTests` | Core 的单元测试（Swift Testing） |
+| `Resources` | Info.plist、图标、中英文案 |
+| `scripts` | 编译拼包、安装、隐私扫描、生成图标 |
+| `docs` | 需求文档、任务单、自测记录 |
+
 ## 开发
 
 ```bash

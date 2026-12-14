@@ -133,6 +133,104 @@ In Pictures/Pictor by default. Change it in Settings › Saving, where you can a
 **Does Pictor upload my captures?**
 No. Pictor doesn’t use the network; images stay on your Mac.
 
+## How it works
+
+### Architecture
+
+```mermaid
+%%{init: {"flowchart": {"nodeSpacing": 24, "rankSpacing": 36}}}%%
+flowchart TB
+    subgraph ENTRY["Entry points"]
+        direction LR
+        HK["Global shortcuts<br/>Carbon hot keys"] ~~~ MENU["Menu bar icon<br/>NSStatusItem"] ~~~ DBG["pictor:// debug URLs<br/>self-test only"]
+    end
+
+    subgraph APP["Pictor: menu bar app (UI and system calls)"]
+        direction LR
+        CAP["Capture<br/>ScreenCapturer"] --> OVL["Overlay, annotation<br/>OverlayWindow<br/>CanvasController"] --> OUT["Export, output<br/>AnnotationRenderer<br/>ImageOutput"] --> AFTER["After capture<br/>thumbnail, pins<br/>history window"]
+        REC["Recognition panel<br/>text, QR codes<br/>translation"]
+        UI["Settings, welcome<br/>SwiftUI"]
+    end
+
+    subgraph CORE["PictorCore: pure logic (no AppKit, unit tested)"]
+        direction LR
+        C1["ScreenLayout<br/>coordinate spaces"] ~~~ C2["SelectionGeometry<br/>selection, handles<br/>window hits"] ~~~ C3["AnnotationDocument<br/>annotations<br/>undo and redo"] ~~~ C4["ShortcutMap<br/>defaults, conflicts<br/>reserved keys"]
+        C5["SensitiveDetector<br/>sensitive text"] ~~~ C6["HistoryIndex<br/>Retention, FileNamer<br/>history, retention, names"] ~~~ C7["TextLayout<br/>TranslationDirection<br/>ColorFormat"]
+    end
+
+    subgraph SYS["Apple frameworks and system services"]
+        direction LR
+        F1["ScreenCaptureKit<br/>CoreGraphics"] ~~~ F2["Vision<br/>Translation"] ~~~ F3["Core Image<br/>ImageIO"] ~~~ F4["AppKit, SwiftUI<br/>NSPasteboard<br/>SMAppService"]
+    end
+
+    ENTRY --> APP
+    APP -- calls --> CORE
+    CORE ~~~ SYS
+    APP -- calls --> SYS
+```
+
+Screen recording, scrolling capture and the rest of stages 3 and 4 will be added to this diagram when they ship.
+
+### One area capture, start to finish
+
+```mermaid
+%%{init: {"sequence": {"actorMargin": 20, "messageMargin": 28, "width": 120}}}%%
+sequenceDiagram
+    autonumber
+    actor U as You
+    participant H as Shortcut
+    participant C as Coordinator
+    participant S as Capture
+    participant O as Overlay
+    participant E as Output
+    participant A as Thumbnail, history
+
+    U->>H: Press ⌃A
+    H->>C: Area capture
+    C->>S: Freeze
+    S->>S: Read window list first
+    S->>S: Capture displays in parallel
+    S-->>C: Images, layout, windows
+    C->>O: One overlay per display
+    U->>O: Drag, or click a window
+    opt Clicked a window
+        O->>S: Single-window capture
+        S-->>O: Complete window image
+    end
+    U->>O: Annotate, press Return
+    O-->>C: Selection, annotations
+    C->>E: Crop pixels, draw annotations
+    E->>E: Clipboard and file
+    E->>A: Show thumbnail
+    A->>A: Recognize text, update index
+```
+
+### Key ideas
+
+- **Freeze first, then select.** The moment you press the shortcut, ScreenCaptureKit captures every display in parallel at full resolution, and the overlay shows that image edge to edge. Selecting and annotating happen on this still image, so menus and tooltips that vanish on the next mouse move can still be captured. Export crops pixels straight from it; the screen is never captured twice.
+- **The overlay doesn't steal focus.** Each display gets an NSPanel with the `.nonactivatingPanel` style at the `.screenSaver` level. It receives keys and clicks without making Pictor the active app, so the app you were using keeps its menus and focus.
+- **Three coordinate spaces.** AppKit's global origin is the bottom-left of the main display, CoreGraphics and ScreenCaptureKit use its top-left, and overlay views use each display's own top-left; on Retina, 1 point is 2 pixels. All conversions live in ScreenLayout and SelectionGeometry in Core, with unit tests, so mixed displays with different scale factors line up.
+- **Window capture.** The window under the pointer is found with CGWindowList, front to back, using a list read before the overlays appear. The image itself comes from ScreenCaptureKit's single-window filter, `SCContentFilter(desktopIndependentWindow:)`, so parts hidden behind other windows are intact. With the shadow on, Pictor captures a margin around the window and trims it back to the non-transparent pixels, leaving a transparent background around the shadow.
+- **Annotations are data, not pixels.** Each annotation is a record in AnnotationDocument; undo and redo store whole snapshots, and deleting a numbered step renumbers the rest. The screen and the export are drawn by the same AnnotationRenderer, so what you see is what you get. Pixelate and blur run once over the whole frozen image with Core Image and are cached; an annotation just reveals that layer through a rectangle or brush path, which keeps dragging smooth.
+- **Global shortcuts without Accessibility permission.** Shortcuts are registered with Carbon's RegisterEventHotKey: the system delivers only the registered combinations, so Pictor never listens to all keyboard input. Nothing is registered without Screen Recording permission, for features that haven't shipped, or while Pause Shortcuts is on. When you change a shortcut, ShortcutMap checks for conflicts and reserved system keys (input source switching, Spotlight, system screenshots, common editing keys).
+- **Recognition and translation stay on your Mac.** Text comes from Vision's `VNRecognizeTextRequest` (accurate mode; Simplified and Traditional Chinese, English, Japanese, Korean), and TextLayout in Core joins fragments of the same line by position. QR codes come from `VNDetectBarcodesRequest`. Translation uses the system Translation framework on device, Chinese ↔ English only, so macOS needs just those two language packs.
+- **Auto redact.** After text recognition, SensitiveDetector finds email addresses, phone numbers, IP addresses and keys with regular expressions, checks the check digit of ID numbers and runs the Luhn check on card numbers to cut false positives, and resolves overlapping matches by priority. Every match becomes a pixelate annotation, undone in one step.
+- **History search.** Pictor watches the save folder (DispatchSource); new images get their text recognized in the background with Vision and written to `~/Library/Application Support/Pictor/history-index.json`. Search matches both the text in the image and the date in the file name.
+- **Output.** ImageIO encodes PNG, JPG and HEIC (JPG has no alpha channel, so it gets a white background). The clipboard carries both PNG and TIFF so any app can paste it. The thumbnail is a drag source that hands over the real file.
+- **Updates keep the permission.** The app is ad-hoc signed with a designated requirement that only checks the bundle ID. macOS ties privacy permissions to the designated requirement, so Screen Recording permission survives a rebuild and reinstall.
+- **Apple frameworks only.** No third-party dependencies and no Xcode project: the whole thing is one Swift package, and a script assembles the executable into an .app, builds it as a universal binary and signs it.
+
+### Code layout
+
+| Path | What's there |
+|---|---|
+| `Sources/PictorCore` | Pure logic (Swift 6 language mode): shortcut table, screen coordinates and selection geometry, annotation document, toolbar placement, file names, retention, sensitive text detection, line joining, translation direction, color formats, history index |
+| `Sources/Pictor` | The menu bar app (AppKit + SwiftUI): capture, overlay and toolbar, annotation drawing, output, pins, thumbnail, recognition panel, history window, settings, welcome window |
+| `Tests/PictorCoreTests` | Unit tests for Core (Swift Testing) |
+| `Resources` | Info.plist, icon, Chinese and English strings |
+| `scripts` | Build and bundle, install, privacy check, icon generation |
+| `docs` | Spec, tickets, self-test notes (in Chinese) |
+
 ## Development
 
 ```bash
