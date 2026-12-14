@@ -226,3 +226,63 @@ struct NoisyStitchTests {
         #expect(stitcher.add(Array(body[24..<84])) == .appended(rows: 24))
     }
 }
+
+struct FooterCornerTests {
+    @Test func footerWithAChangingCornerIsStillAFooter() {
+        // 底栏两端是圆角，露出会动的桌面：底栏最底下一行每帧边上一块都在变。照样认成底栏，长图里只出现一次。
+        var body: [RowSignature] = []
+        for i in 0..<300 {
+            var values: [UInt8] = []
+            for k in 0..<16 {
+                var x = UInt64(i * 16 + k) &* 0x9E37_79B9_7F4A_7C15
+                x ^= x >> 29
+                values.append(UInt8(x % 200 + 20))
+            }
+            body.append(RowSignature(values))
+        }
+        func footer(_ frame: Int) -> [RowSignature] {
+            (0..<10).map { r in
+                var values = [UInt8](repeating: 150, count: 16)
+                values[5] = UInt8(60 + r)
+                if r == 9 { values[0] = UInt8((frame * 53) % 256) }
+                return RowSignature(values)
+            }
+        }
+        func frame(_ offset: Int, _ index: Int) -> [RowSignature] { Array(body[offset..<(offset + 60)]) + footer(index) }
+        var stitcher = ScrollStitcher(frameHeight: 70, tolerance: 4)
+        _ = stitcher.add(frame(0, 0))
+        #expect(stitcher.add(frame(20, 1)) == .appended(rows: 20))
+        #expect(stitcher.add(frame(45, 2)) == .appended(rows: 25))
+        #expect(stitcher.footer == 10)
+        #expect(stitcher.height == 60 + 45 + 10)
+    }
+
+    @Test func footerWhoseTopEdgeFollowsTheContent() {
+        // 底栏最上面 3 行会跟着上面滚动的内容变（系统给滚动区边缘加的过渡效果）：照样认出 10 行底栏，不把它的边一段段接进长图。
+        var body: [RowSignature] = []
+        for i in 0..<300 {
+            var values: [UInt8] = []
+            for k in 0..<16 {
+                var x = UInt64(i * 16 + k) &* 0x9E37_79B9_7F4A_7C15
+                x ^= x >> 29
+                values.append(UInt8(x % 200 + 20))
+            }
+            body.append(RowSignature(values))
+        }
+        func frame(_ offset: Int) -> [RowSignature] {
+            let content = Array(body[offset..<(offset + 60)])
+            let footer = (0..<10).map { r -> RowSignature in
+                if r < 3 { return RowSignature(body[offset + 59].values.map { $0 / 2 + 60 }) }
+                var values = [UInt8](repeating: 150, count: 16)
+                values[5] = UInt8(60 + r)
+                return RowSignature(values)
+            }
+            return content + footer
+        }
+        var stitcher = ScrollStitcher(frameHeight: 70, tolerance: 4)
+        _ = stitcher.add(frame(0))
+        #expect(stitcher.add(frame(20)) == .appended(rows: 20))
+        #expect(stitcher.add(frame(45)) == .appended(rows: 25))
+        #expect(stitcher.footer == 10)
+    }
+}

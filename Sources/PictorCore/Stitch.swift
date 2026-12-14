@@ -28,6 +28,15 @@ public struct RowSignature: Equatable, Sendable {
         values = fingerprint == 0 ? [] : withUnsafeBytes(of: fingerprint.bigEndian) { Array($0) }
     }
 
+    /// 两行是不是基本一样：都是纯色行，或者至少九成的块差不超过 tolerance（认底栏用：底栏两端的圆角会露出在动的桌面）。
+    public func mostlySimilar(to other: RowSignature, tolerance: Int) -> Bool {
+        if isBlank || other.isBlank { return isBlank == other.isBlank }
+        guard values.count == other.values.count else { return false }
+        var close = 0
+        for index in values.indices where abs(Int(values[index]) - Int(other.values[index])) <= tolerance { close += 1 }
+        return close * 10 >= values.count * 9
+    }
+
     /// 两行是不是同一行：都是纯色行，或者每块都差不超过 tolerance。
     public func similar(to other: RowSignature, tolerance: Int) -> Bool {
         guard values.count == other.values.count else { return false }
@@ -134,16 +143,22 @@ public struct ScrollStitcher: Sendable {
     static func match(from a: [RowSignature], to b: [RowSignature], tolerance: Int) -> Match? {
         let n = a.count
         func same(_ x: RowSignature, _ y: RowSignature) -> Bool { x.similar(to: y, tolerance: tolerance) }
-        var bottom = 0
-        while bottom < n, same(a[n - 1 - bottom], b[n - 1 - bottom]) { bottom += 1 }
-        if bottom == n { return .unchanged }
-        let limit = n - bottom
-        // 同一位置变了的行；只用这些行找位移。
-        let changedRows = (0..<limit).filter { !same(a[$0], b[$0]) }
-        if changedRows.count <= max(2, n / 50) { return .unchanged }
-        let minOverlap = max(4, limit / 10)
-        var best: (shift: Int, matches: Int)?
-        if limit > minOverlap {
+        func mostlySame(_ x: RowSignature, _ y: RowSignature) -> Bool { x.mostlySimilar(to: y, tolerance: tolerance) }
+        var strictBottom = 0
+        while strictBottom < n, same(a[n - 1 - strictBottom], b[n - 1 - strictBottom]) { strictBottom += 1 }
+        if strictBottom == n { return .unchanged }
+        // 底栏两端露出在动的桌面时，底下几行不会完全一样：先按「基本一样」认一遍底栏，在它上面找位移。
+        var looseBottom = strictBottom
+        while looseBottom < n, mostlySame(a[n - 1 - looseBottom], b[n - 1 - looseBottom]) { looseBottom += 1 }
+        let strictChanged = (0..<(n - strictBottom)).filter { !same(a[$0], b[$0]) }
+        if strictChanged.count <= max(2, n / 50) || looseBottom == n { return .unchanged }
+
+        /// 在 limit 以上找位移：只用同一位置变了的行，对上最多的位移；对上的要够多、够准（八成）。
+        func findShift(limit: Int) -> (shift: Int, rows: [Int])? {
+            let changedRows = (0..<limit).filter { !same(a[$0], b[$0]) }
+            let minOverlap = max(4, limit / 10)
+            guard limit > minOverlap else { return nil }
+            var best: (shift: Int, matches: Int)?
             for shift in 1...(limit - minOverlap) {
                 var informative = 0, matches = 0
                 for i in changedRows {
@@ -156,10 +171,29 @@ public struct ScrollStitcher: Sendable {
                 guard matches >= max(3, min(8, (limit - shift) / 4)), Double(matches) >= Double(informative) * 0.8 else { continue }
                 if best == nil || matches > best!.matches { best = (shift, matches) }
             }
+            return best.map { ($0.shift, changedRows) }
         }
-        // 找不到位移：只有一小块变了（不到整帧的 15%，比如标题栏变色、转圈图标）算没变；大部分都变了才是滚太快对不上。
-        guard let best else { return changedRows.count * 100 <= n * 15 ? .unchanged : nil }
-        let top = changedRows.first { $0 < limit - best.shift && !b[$0].isBlank && same(b[$0], a[$0 + best.shift]) } ?? 0
-        return .moved(shift: best.shift, top: top, bottom: bottom)
+        guard let found = findShift(limit: n - looseBottom) ?? findShift(limit: n - strictBottom) else {
+            // 找不到位移：只有一小块变了（不到整帧的 15%，比如标题栏变色、转圈图标）算没变；大部分都变了才是滚太快对不上。
+            return strictChanged.count * 100 <= n * 15 ? .unchanged : nil
+        }
+        let shift = found.shift
+        let top = found.rows.first { $0 < n - shift && !b[$0].isBlank && same(b[$0], a[$0 + shift]) } ?? 0
+        // 底栏：从最底下往上，基本没变、又不是跟着滚上来的内容的行。底栏边上有一两块在变也认得出；
+        // 多认进几行空白不要紧（那几行最后从最新一帧取），少认了才会把底栏当新内容一遍遍接上去。
+        var footer = strictBottom
+        while footer < n {
+            let i = n - 1 - footer
+            guard mostlySame(b[i], a[i]) else { break }
+            if i + shift < n, !b[i].isBlank, same(b[i], a[i + shift]) { break }
+            footer += 1
+        }
+        // 再按位移算一遍：跟着滚上来、能对上的最低一行下面，紧接着是刚滚出来的 shift 行新内容，再往下才是底栏。
+        // 底栏最上面几行跟着内容变（滚动区边缘的过渡效果）时，上面那条规则会少认，这里补回来；碰到空白行只会多认。
+        if let lowest = found.rows.last(where: { $0 < n - shift && !b[$0].isBlank && same(b[$0], a[$0 + shift]) }) {
+            footer = max(footer, n - lowest - shift - 1)
+        }
+        guard footer < n - shift else { return nil }
+        return .moved(shift: shift, top: top, bottom: footer)
     }
 }
