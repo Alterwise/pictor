@@ -68,10 +68,8 @@ public struct ScrollStitcher: Sendable {
             body = [StitchSegment(frame: index, rows: 0..<frameHeight)]
             return .first
         }
-        let (top, bottom) = calibrated ? (header, footer) : Self.fixedBands(reference, rows)
-        if top + bottom >= frameHeight { return .unchanged }
-        guard let shift = Self.shift(from: reference, to: rows, top: top, bottom: bottom) else { return .mismatch }
-        if shift == 0 { return .unchanged }
+        guard let match = Self.match(from: reference, to: rows) else { return .mismatch }
+        guard case let .moved(shift, top, bottom) = match else { return .unchanged }
         if height + shift > maxHeight { return .reachedLimit }
         if !calibrated {
             header = top
@@ -85,34 +83,39 @@ public struct ScrollStitcher: Sendable {
         return .appended(rows: shift)
     }
 
-    /// 两帧顶上、底下各有几行完全一样。
-    static func fixedBands(_ a: [UInt64], _ b: [UInt64]) -> (Int, Int) {
-        var top = 0
-        while top < a.count, a[top] == b[top] { top += 1 }
-        var bottom = 0
-        while bottom < a.count - top, a[a.count - 1 - bottom] == b[b.count - 1 - bottom] { bottom += 1 }
-        return (top, bottom)
+    enum Match: Equatable {
+        case unchanged
+        /// 往上滚了 shift 行；top 是第一行在动的内容的位置（上面是固定的顶栏），bottom 是底下固定不动的行数。
+        case moved(shift: Int, top: Int, bottom: Int)
     }
 
-    /// 中间那段往上滚了几行：新帧第 i 行等于旧帧第 i + shift 行。从小到大找第一个对得上的位移；
-    /// 纯色行（0）两边都是时不算数，只看有内容的行；对得上要求重叠够长、有内容的行几乎全一样。
-    static func shift(from a: [UInt64], to b: [UInt64], top: Int, bottom: Int) -> Int? {
-        let old = Array(a[top..<(a.count - bottom)])
-        let new = Array(b[top..<(b.count - bottom)])
-        let length = old.count
-        let minOverlap = max(4, length / 10)
-        guard length > minOverlap else { return nil }
-        for shift in 0...(length - minOverlap) {
-            var informative = 0, mismatches = 0
-            for i in 0..<(length - shift) {
-                let x = new[i], y = old[i + shift]
+    /// 两帧比较：底下从下往上数一模一样的行当底栏；其余部分只看「同一位置变了」的行，
+    /// 找让这些行和旧帧往下错开 shift 行后对上最多的位移。顶栏里有几行在变（窗口标题栏变色、时钟）也不影响。
+    /// 纯色行（0）两边都是时不算数。变的行太少（光标闪烁）算没变；找不到够多、够准的位移返回 nil（对不上）。
+    static func match(from a: [UInt64], to b: [UInt64]) -> Match? {
+        let n = a.count
+        var bottom = 0
+        while bottom < n, a[n - 1 - bottom] == b[n - 1 - bottom] { bottom += 1 }
+        if bottom == n { return .unchanged }
+        let limit = n - bottom
+        let changed = (0..<limit).filter { a[$0] != b[$0] }.count
+        if changed <= max(2, limit / 50) { return .unchanged }
+        let minOverlap = max(4, limit / 10)
+        guard limit > minOverlap else { return nil }
+        var best: (shift: Int, matches: Int)?
+        for shift in 1...(limit - minOverlap) {
+            var informative = 0, matches = 0
+            for i in 0..<(limit - shift) where a[i] != b[i] {
+                let x = b[i], y = a[i + shift]
                 if x == 0 && y == 0 { continue }
                 informative += 1
-                if x != y { mismatches += 1 }
+                if x == y { matches += 1 }
             }
-            let enough = informative >= max(3, min(8, (length - shift) / 4))
-            if enough, Double(mismatches) <= Double(informative) * 0.02 { return shift }
+            guard matches >= max(3, min(8, (limit - shift) / 4)), Double(matches) >= Double(informative) * 0.8 else { continue }
+            if best == nil || matches > best!.matches { best = (shift, matches) }
         }
-        return nil
+        guard let best else { return nil }
+        let top = (0..<(limit - best.shift)).first { a[$0] != b[$0] && b[$0] != 0 && b[$0] == a[$0 + best.shift] } ?? 0
+        return .moved(shift: best.shift, top: top, bottom: bottom)
     }
 }

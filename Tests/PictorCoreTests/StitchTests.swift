@@ -60,6 +60,34 @@ struct ScrollStitcherTests {
         #expect(rows(stitcher.plan, frames: frames) == page.expected(through: 90))
     }
 
+    @Test func headerWithAChangingBandStillStitches() {
+        // 顶栏 12 行里第 3～5 行在两帧之间变了（比如窗口标题栏从不活跃变成活跃），中间内容照样能对上。
+        let page = FakePage(length: 300, visibleBody: 80, header: 12, footer: 8)
+        var stitcher = ScrollStitcher(frameHeight: 100)
+        var first = page.frame(at: 0)
+        for i in 3...5 { first[i] = UInt64(900 + i) }
+        var frames = [first]
+        _ = stitcher.add(first)
+        frames.append(page.frame(at: 25))
+        #expect(stitcher.add(frames[1]) == .appended(rows: 25))
+        frames.append(page.frame(at: 60))
+        #expect(stitcher.add(frames[2]) == .appended(rows: 35))
+        #expect(stitcher.footer == 8)
+        var expected = page.expected(through: 60)
+        for i in 3...5 { expected[i] = UInt64(900 + i) }
+        #expect(rows(stitcher.plan, frames: frames) == expected)
+    }
+
+    @Test func tinyChangeCountsAsUnchanged() {
+        // 只有一行变了（光标闪烁）：不算滚动，也不报对不上。
+        let page = FakePage(length: 200, visibleBody: 100)
+        var stitcher = ScrollStitcher(frameHeight: 100)
+        _ = stitcher.add(page.frame(at: 0))
+        var blink = page.frame(at: 0)
+        blink[50] = 7
+        #expect(stitcher.add(blink) == .unchanged)
+    }
+
     @Test func sameFrameAddsNothing() {
         let page = FakePage(length: 200, visibleBody: 100)
         var stitcher = ScrollStitcher(frameHeight: 100)

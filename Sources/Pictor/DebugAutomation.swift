@@ -1,4 +1,5 @@
 import AppKit
+import ScreenCaptureKit
 import PictorCore
 
 /// 自测用：在没有鼠标键盘输入的情况下驱动一次截图会话，结果写到状态文件里。
@@ -14,8 +15,12 @@ enum DebugAutomation {
 
     static var lastSaved: URL?
     static var lastTrimmed: URL?
+    static var scWindows: [[String: Any]] = []
+    static var scWindowsTotal = 0
     static var lastTrimError: String?
     static weak var history: HistoryStore?
+    static weak var hotkeys: HotkeyCenter?
+    static var loginError: String?
     static var lastSearch: [String]?
 
     static func handle(path: String, value: (String) -> String?, coordinator: CaptureCoordinator, settings: AppSettings) {
@@ -74,6 +79,10 @@ enum DebugAutomation {
             if let v = value("delay").flatMap(Double.init) { settings.delaySeconds = v }
             if let v = value("fps").flatMap(Int.init) { settings.recordFPS = v == 60 ? 60 : 30 }
             if let v = value("countdown").flatMap(Int.init) { settings.recordCountdown = min(10, max(0, v)) }
+            if let v = value("hotkeysPaused") { settings.hotkeysPaused = v == "1" }
+            if let v = value("login") {
+                do { try LoginItem.setEnabled(v == "1"); loginError = nil } catch { loginError = error.localizedDescription }
+            }
         case "/redo":
             view?.canvasController?.redo()
         case "/undo":
@@ -172,7 +181,13 @@ enum DebugAutomation {
                 guard let display = name == "primary" ? layout.displays.first(where: { $0.frame.origin == .zero })
                                                       : layout.displays.first(where: { $0.frame.origin != .zero }),
                       let x = number("x"), let y = number("y"), let w = number("w"), let h = number("h") else { break }
-                coordinator.scroll.begin(display: display, rect: CGRect(x: x, y: y, width: w, height: h))
+                // window=<App 名>：按那个窗口采集（自测用），区域给窗口大小。
+                var windowID: UInt32?
+                if let owner = value("window") {
+                    let ids = ScreenCapturer.windowIDs(ownedBy: owner)
+                    windowID = ScreenCapturer.visibleWindows().first(where: { ids.contains($0.id) })?.id
+                }
+                coordinator.scroll.begin(display: display, rect: CGRect(x: x, y: y, width: w, height: h), debugWindowID: windowID)
             case "auto": coordinator.scroll.toggleAuto()
             case "finish": coordinator.scroll.finish()
             case "cancel": coordinator.scroll.cancel()
@@ -193,6 +208,21 @@ enum DebugAutomation {
             case "deviceControl": AccessibilityPermission.request()
             default: break
             }
+        case "/scwindows":
+            // 自测排查：ScreenCaptureKit 看到的窗口（只记 App 名、编号、位置和在不在屏上，不记窗口标题）。
+            Task { @MainActor in
+                let content = try? await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
+                let names = ["PictorTestWindow", "PictorScrollTestWindow", "Pictor", "Slack"]
+                scWindows = (content?.windows ?? []).compactMap { window -> [String: Any]? in
+                    let app = window.owningApplication?.applicationName ?? "?"
+                    guard names.contains(app) else { return nil }
+                    return ["app": app, "id": window.windowID, "onScreen": window.isOnScreen, "layer": window.windowLayer,
+                            "frame": [window.frame.minX, window.frame.minY, window.frame.width, window.frame.height]]
+                }
+                scWindowsTotal = content?.windows.count ?? -1
+                writeStatus(coordinator: coordinator)
+            }
+            return
         case "/compare":
             if let a = value("a"), let b = value("b") {
                 coordinator.compare.open(URL(fileURLWithPath: a), URL(fileURLWithPath: b))
@@ -247,6 +277,8 @@ enum DebugAutomation {
         }
         if let lastSearch { status["lastSearch"] = lastSearch }
         status["recordState"] = coordinator.recording.state.rawValue
+        status["recordFilter"] = coordinator.recording.filterInfo
+        if !scWindows.isEmpty || scWindowsTotal != 0 { status["scWindows"] = scWindows; status["scWindowsTotal"] = scWindowsTotal }
         status["recordPaused"] = coordinator.recording.isPaused
         status["recordElapsed"] = coordinator.recording.elapsed
         if let url = coordinator.recording.lastRecording { status["lastRecording"] = url.path }
@@ -254,6 +286,13 @@ enum DebugAutomation {
         status["audioState"] = coordinator.audio.state.rawValue
         if let url = coordinator.audio.lastRecording { status["lastAudio"] = url.path }
         if let error = coordinator.audio.lastError { status["audioError"] = error }
+        if let hotkeys {
+            status["hotkeysRegistered"] = hotkeys.registered.map(\.rawValue).sorted()
+            status["hotkeysFailed"] = hotkeys.failed.map(\.rawValue).sorted()
+            status["hotkeysSuspended"] = hotkeys.isSuspended
+        }
+        status["loginItem"] = LoginItem.isEnabled ? "enabled" : (LoginItem.needsApproval ? "needsApproval" : "off")
+        if let loginError { status["loginError"] = loginError }
         status["permissions"] = ["microphone": MicrophonePermission.isGranted, "inputMonitoring": InputMonitoringPermission.isGranted,
                                  "deviceControl": AccessibilityPermission.isGranted]
         status["scrollState"] = coordinator.scroll.state.rawValue

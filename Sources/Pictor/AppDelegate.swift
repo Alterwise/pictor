@@ -29,6 +29,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.history.refresh()
         }
         DebugAutomation.history = history
+        DebugAutomation.hotkeys = hotkeys
         historyWindow.onCopy = { url in
             if let image = HistoryStore.loadImage(url) { ImageOutput.copy(image) }
         }

@@ -55,6 +55,7 @@ plutil -lint "$APP/Contents/Info.plist" >/dev/null
 BUNDLE_ID=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Contents/Info.plist")
 echo "==> 临时签名（ad-hoc），指定要求只认 Bundle ID $BUNDLE_ID"
 codesign --force --options runtime --timestamp=none --sign - \
+    --entitlements Resources/Pictor.entitlements \
     --requirements "=designated => identifier \"$BUNDLE_ID\"" "$APP"
 codesign --verify --strict "$APP"
 

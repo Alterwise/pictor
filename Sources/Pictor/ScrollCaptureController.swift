@@ -61,7 +61,11 @@ final class ScrollCaptureController {
     var height: Int { stitcher.height }
     var isAutoScrolling: Bool { autoTask != nil }
 
-    func begin(display: Display, rect: CGRect) {
+    /// 调试用：按窗口采集（不经屏幕合成），其余流程和正式的一样。
+    private var debugWindowID: UInt32?
+
+    func begin(display: Display, rect: CGRect, debugWindowID: UInt32? = nil) {
+        self.debugWindowID = debugWindowID
         guard state == .idle,
               let frame = RecordingGeometry.frame(for: rect, displaySize: display.frame.size, scale: display.scale) else {
             NSSound.beep()
@@ -74,6 +78,8 @@ final class ScrollCaptureController {
         firstFrame = nil
         strips = [:]
         latestFrame = nil
+        debugDumped = 0
+        lastDumpedRows = []
         model = ScrollCaptureModel()
         state = .capturing
         let appKitRect = CGRect(x: display.frame.minX + frame.sourceRect.minX, y: display.frame.maxY - frame.sourceRect.maxY,
@@ -120,17 +126,22 @@ final class ScrollCaptureController {
             let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
             guard let scDisplay = content.displays.first(where: { $0.displayID == display.id }) else { throw CaptureError.noDisplays }
             let own = content.applications.filter { $0.bundleIdentifier == Bundle.main.bundleIdentifier }
-            let filter = SCContentFilter(display: scDisplay, excludingApplications: own, exceptingWindows: [])
+            var filter = SCContentFilter(display: scDisplay, excludingApplications: own, exceptingWindows: [])
             let config = SCStreamConfiguration()
             config.sourceRect = frame.sourceRect
+            if let id = debugWindowID, let window = content.windows.first(where: { $0.windowID == id }) {
+                filter = SCContentFilter(desktopIndependentWindow: window)
+                config.sourceRect = .zero
+                config.ignoreShadowsSingleWindow = true
+            }
             config.width = frame.pixelWidth
             config.height = frame.pixelHeight
             config.minimumFrameInterval = CMTime(value: 1, timescale: 10)
             config.showsCursor = false
             config.pixelFormat = kCVPixelFormatType_32BGRA
             config.queueDepth = 4
-            // 右边一条滚动条会跟着动，不参与比对。
-            let ignore = Int((16 * display.scale).rounded())
+            // 右边一条滚动条会跟着动（浮动滚动条展开时连边距有 20 点左右），不参与比对。
+            let ignore = Int((24 * display.scale).rounded())
             let output = ScrollFrameOutput(ignoreRight: ignore) { [weak self] rows, buffer in
                 self?.received(rows: rows, buffer: buffer)
             }
@@ -148,6 +159,7 @@ final class ScrollCaptureController {
 
     private func received(rows: [UInt64], buffer: CVPixelBuffer) {
         guard state == .capturing else { return }
+        if settings.automationEnabled, debugDumped < 16, rows != lastDumpedRows { dumpForDebug(buffer); lastDumpedRows = rows }
         let result = stitcher.add(rows)
         switch result {
         case .first:
@@ -175,6 +187,19 @@ final class ScrollCaptureController {
             lastPreview = now
             model.preview = compose(maxWidth: 220)
         }
+    }
+
+    private var debugDumped = 0
+    private var lastDumpedRows: [UInt64] = []
+
+    /// 自测用：把前几帧存下来，离线分析为什么对不上（只在打开 debug.automation 时）。
+    private func dumpForDebug(_ buffer: CVPixelBuffer) {
+        let folder = DebugAutomation.statusURL.deletingLastPathComponent().appendingPathComponent("scroll-debug", isDirectory: true)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        guard let image = ScrollFrameOutput.image(of: buffer, rows: 0..<CVPixelBufferGetHeight(buffer)),
+              let data = ImageOutput.pngData(image) else { return }
+        try? data.write(to: folder.appendingPathComponent(String(format: "frame-%02d.png", debugDumped)))
+        debugDumped += 1
     }
 
     /// 按拼接方案把各段接起来。maxWidth 不为空时缩小（预览用）。

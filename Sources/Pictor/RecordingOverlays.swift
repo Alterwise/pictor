@@ -172,20 +172,23 @@ final class RecordingHUD {
 // MARK: - 点击高亮
 
 /// 「点击高亮」：每次鼠标点击在点击位置出一个慢慢变大、淡出的圆圈。浮层会被录进视频。
+/// 用几个小的透明窗口轮流用（开录前就建好、放在屏上，才进得了「要录进去」的名单）；铺满整块屏的透明窗口录不进去。
 @MainActor
 final class ClickHighlighter {
     private var panels: [PassThroughPanel] = []
     private var monitors: [Any] = []
+    private var next = 0
+    private static let size: CGFloat = 120
 
     var windowNumbers: [Int] { panels.map(\.windowNumber) }
 
-    func start() {
+    func start(in area: CGRect) {
         stop()
-        for screen in NSScreen.screens {
-            let panel = PassThroughPanel(frame: screen.frame, level: .screenSaver)
-            let view = NSView(frame: NSRect(origin: .zero, size: screen.frame.size))
-            view.wantsLayer = true
-            panel.contentView = view
+        for _ in 0..<3 {
+            let frame = NSRect(x: area.midX - Self.size / 2, y: area.midY - Self.size / 2, width: Self.size, height: Self.size)
+            let panel = PassThroughPanel(frame: frame, level: .screenSaver)
+            panel.contentView = ClickRingView(frame: NSRect(origin: .zero, size: frame.size))
+            panel.alphaValue = 0
             panel.orderFrontRegardless()
             panels.append(panel)
         }
@@ -201,29 +204,12 @@ final class ClickHighlighter {
 
     /// 在某点（AppKit 全局坐标）画一个圆圈。
     func flash(at point: CGPoint) {
-        guard let panel = panels.first(where: { $0.frame.contains(point) }), let layer = panel.contentView?.layer else { return }
-        let local = CGPoint(x: point.x - panel.frame.minX, y: point.y - panel.frame.minY)
-        let ring = CAShapeLayer()
-        let radius: CGFloat = 22
-        ring.path = CGPath(ellipseIn: CGRect(x: -radius, y: -radius, width: radius * 2, height: radius * 2), transform: nil)
-        ring.position = local
-        ring.fillColor = NSColor.systemYellow.withAlphaComponent(0.35).cgColor
-        ring.strokeColor = NSColor.systemYellow.cgColor
-        ring.lineWidth = 3
-        layer.addSublayer(ring)
-        let grow = CABasicAnimation(keyPath: "transform.scale")
-        grow.fromValue = 0.5
-        grow.toValue = 1.4
-        let fade = CABasicAnimation(keyPath: "opacity")
-        fade.fromValue = 1
-        fade.toValue = 0
-        let group = CAAnimationGroup()
-        group.animations = [grow, fade]
-        group.duration = 0.6
-        group.timingFunction = CAMediaTimingFunction(name: .easeOut)
-        ring.opacity = 0
-        ring.add(group, forKey: "flash")
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { ring.removeFromSuperlayer() }
+        guard !panels.isEmpty else { return }
+        let panel = panels[next % panels.count]
+        next += 1
+        panel.setFrameOrigin(NSPoint(x: point.x - Self.size / 2, y: point.y - Self.size / 2))
+        panel.alphaValue = 1
+        (panel.contentView as? ClickRingView)?.play { [weak panel] in panel?.alphaValue = 0 }
     }
 
     func stop() {
@@ -231,6 +217,47 @@ final class ClickHighlighter {
         monitors = []
         panels.forEach { $0.orderOut(nil) }
         panels = []
+    }
+}
+
+/// 一个圆圈：用普通的视图绘制，计时器推动变大、淡出（画进窗口本身，录屏才录得到）。
+private final class ClickRingView: NSView {
+    private var start: TimeInterval?
+    private var timer: Timer?
+    private var done: (() -> Void)?
+    private static let duration = 0.6
+
+    func play(done: @escaping () -> Void) {
+        self.done = done
+        start = ProcessInfo.processInfo.systemUptime
+        needsDisplay = true
+        timer?.invalidate()
+        timer = Timer.scheduledTimer(withTimeInterval: 1.0 / 60, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.needsDisplay = true }
+        }
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        NSColor.clear.setFill()
+        bounds.fill()
+        guard let start else { return }
+        let progress = CGFloat((ProcessInfo.processInfo.systemUptime - start) / Self.duration)
+        guard progress < 1 else {
+            self.start = nil
+            timer?.invalidate()
+            timer = nil
+            done?()
+            return
+        }
+        let radius = 22 * (0.5 + 0.9 * progress)
+        let alpha = 1 - progress
+        let rect = NSRect(x: bounds.midX - radius, y: bounds.midY - radius, width: radius * 2, height: radius * 2)
+        let path = NSBezierPath(ovalIn: rect)
+        NSColor.systemYellow.withAlphaComponent(0.35 * alpha).setFill()
+        path.fill()
+        path.lineWidth = 3
+        NSColor.systemYellow.withAlphaComponent(alpha).setStroke()
+        path.stroke()
     }
 }
 
@@ -254,7 +281,9 @@ final class KeystrokeOverlay {
     func start(in rect: CGRect) -> Bool {
         stop()
         area = rect
-        let panel = PassThroughPanel(frame: .zero, level: .screenSaver)
+        // 一开始就给一个正常大小（透明），不然 0 大小的窗口不算在屏上，开录时进不了「要录进去」的名单。
+        let initial = NSRect(x: rect.midX - 60, y: rect.minY + 16, width: 120, height: 48)
+        let panel = PassThroughPanel(frame: initial, level: .screenSaver)
         let content = NSVisualEffectView()
         content.material = .hudWindow
         content.state = .active

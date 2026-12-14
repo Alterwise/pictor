@@ -169,8 +169,16 @@ final class RecordingController {
     private func startCapture() async {
         guard state == .countdown, let target, let options else { return }
         do {
-            if options.clickHighlight { clicks.start() }
+            if options.clickHighlight { clicks.start(in: target.appKitRect) }
             if options.showKeys { keys.start(in: target.appKitRect) }
+            // 小控制条先显示出来，取窗口名单时它已经在屏上，才排除得掉。
+            let hud = RecordingHUD(near: target.appKitRect, showsPause: true)
+            hud.onPause = { [weak self] in self?.togglePause() }
+            hud.onStop = { [weak self] in self?.stop() }
+            hud.show()
+            self.hud = hud
+            // 等刚建好的窗口在屏上登记好，再去取窗口名单。
+            try? await Task.sleep(for: .milliseconds(300))
             let setup = try await makeSetup(target: target, options: options)
             let recorder = ScreenRecorder()
             recorder.onStreamStopped = { [weak self] _ in
@@ -184,15 +192,14 @@ final class RecordingController {
             timeline = PauseTimeline()
             state = .recording
             frameWindow?.setRecording(true)
-            let hud = RecordingHUD(near: target.appKitRect, showsPause: true)
-            hud.onPause = { [weak self] in self?.togglePause() }
-            hud.onStop = { [weak self] in self?.stop() }
-            hud.show()
-            self.hud = hud
             tick = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in
                 MainActor.assumeIsolated { self?.publish() }
             }
             publish()
+            // 保险：开录后再按最新的窗口名单换一次过滤器。
+            if options.clickHighlight || options.showKeys {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in self?.refreshIncludedWindows() }
+            }
         } catch {
             lastError = error.localizedDescription
             tearDownOverlays()
@@ -214,15 +221,7 @@ final class RecordingController {
                   let frame = RecordingGeometry.frame(for: rect, displaySize: display.frame.size, scale: display.scale) else {
                 throw ScreenRecorder.RecorderError.cannotWrite(L10n.text("record.tooSmall"))
             }
-            // 排除 Pictor 自己的窗口（虚线框、控制条），但点击圆圈、按键浮层、屏幕标注要录进去。
-            let included = Set(clicks.windowNumbers + [keys.windowNumber].compactMap { $0 } + (extraIncludedWindows?() ?? []))
-            let filter: SCContentFilter
-            if let app = content.applications.first(where: { $0.bundleIdentifier == Bundle.main.bundleIdentifier }) {
-                let exceptions = content.windows.filter { included.contains(Int($0.windowID)) }
-                filter = SCContentFilter(display: scDisplay, excludingApplications: [app], exceptingWindows: exceptions)
-            } else {
-                filter = SCContentFilter(display: scDisplay, excludingWindows: [])
-            }
+            let filter = areaFilter(content: content, display: scDisplay)
             return ScreenRecorder.Setup(filter: filter, sourceRect: frame.sourceRect, pixelWidth: frame.pixelWidth,
                                         pixelHeight: frame.pixelHeight, fps: settings.recordFPS, writesVideo: true,
                                         systemAudio: options.systemAudio, microphone: options.microphone,
@@ -248,13 +247,29 @@ final class RecordingController {
         guard state == .recording, let recorder, let target, case let .area(display, _) = target else { return }
         Task {
             guard let content = try? await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true),
-                  let scDisplay = content.displays.first(where: { $0.displayID == display.id }),
-                  let app = content.applications.first(where: { $0.bundleIdentifier == Bundle.main.bundleIdentifier }) else { return }
-            let included = Set(clicks.windowNumbers + [keys.windowNumber].compactMap { $0 } + (extraIncludedWindows?() ?? []))
-            let exceptions = content.windows.filter { included.contains(Int($0.windowID)) }
-            await recorder.update(filter: SCContentFilter(display: scDisplay, excludingApplications: [app], exceptingWindows: exceptions))
+                  let scDisplay = content.displays.first(where: { $0.displayID == display.id }) else { return }
+            await recorder.update(filter: areaFilter(content: content, display: scDisplay))
         }
     }
+
+    /// 录区域的过滤器：不录 Pictor 自己的窗口（虚线框、小控制条、缩略图），但点击圆圈、按键浮层、屏幕标注要录进去。
+    /// 这几个浮层都在 ScreenCaptureKit 的窗口名单里时，排除整个 Pictor、把它们列为例外（之后新开的 Pictor 窗口也自动排除）；
+    /// 有的不在名单里（全透明、还没画东西的窗口可能不列出来），就改成只排除名单里 Pictor 的其余窗口，浮层自然会被录进去。
+    private func areaFilter(content: SCShareableContent, display: SCDisplay) -> SCContentFilter {
+        let bundle = Bundle.main.bundleIdentifier
+        let wanted = Set(clicks.windowNumbers + [keys.windowNumber].compactMap { $0 } + (extraIncludedWindows?() ?? []))
+        let found = content.windows.filter { wanted.contains(Int($0.windowID)) }
+        if found.count == wanted.count, let app = content.applications.first(where: { $0.bundleIdentifier == bundle }) {
+            filterInfo = "excludeApp wanted=\(wanted.count) found=\(found.count)"
+            return SCContentFilter(display: display, excludingApplications: [app], exceptingWindows: found)
+        }
+        let others = content.windows.filter { $0.owningApplication?.bundleIdentifier == bundle && !wanted.contains(Int($0.windowID)) }
+        filterInfo = "excludeWindows wanted=\(wanted.count) found=\(found.count) excluded=\(others.count)"
+        return SCContentFilter(display: display, excludingWindows: others)
+    }
+
+    /// 最近一次录区域用的过滤方式（调试入口看）。
+    private(set) var filterInfo = ""
 
     func togglePause() {
         guard state == .recording, let recorder else { return }

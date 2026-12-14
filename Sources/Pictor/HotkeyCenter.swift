@@ -27,6 +27,8 @@ final class HotkeyCenter {
 
     /// 注册的组合键里，有哪些被系统拒绝了（一般是被别的 App 用 Carbon 独占了）。
     private(set) var failed: [HotkeyAction] = []
+    /// 现在注册着的功能（调试入口核对用）。
+    var registered: [HotkeyAction] { Array(ownersByID.values) }
 
     func register(_ bindings: [HotkeyAction: KeyCombo]) {
         self.bindings = bindings
