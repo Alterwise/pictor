@@ -100,6 +100,22 @@ struct ScrollStitcherTests {
         #expect(stitcher.add(page.frame(at: 30)) == .appended(rows: 30))
     }
 
+    @Test func flickerInTheFirstFrameIsDropped() {
+        // 第一帧边上一闪而过的东西（比如刚出现的框线），下一帧就没了：基准换成干净的那一帧，后面照常拼，长图里也没有那一闪。
+        let page = FakePage(length: 300, visibleBody: 100)
+        var stitcher = ScrollStitcher(frameHeight: 100)
+        var flicker = page.frame(at: 0)
+        for i in 90..<98 { flicker[i] = UInt64(7000 + i) }
+        var frames = [flicker]
+        #expect(stitcher.add(flicker) == .first)
+        frames.append(page.frame(at: 0))
+        #expect(stitcher.add(frames[1]) == .unchanged)
+        #expect(stitcher.referenceIndex == 1)
+        frames.append(page.frame(at: 40))
+        #expect(stitcher.add(frames[2]) == .appended(rows: 40))
+        #expect(rows(stitcher.plan, frames: frames) == page.expected(through: 40))
+    }
+
     @Test func sameFrameAddsNothing() {
         let page = FakePage(length: 200, visibleBody: 100)
         var stitcher = ScrollStitcher(frameHeight: 100)

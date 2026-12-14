@@ -162,6 +162,7 @@ final class ScrollCaptureController {
     private func received(rows: [RowSignature], buffer: CVPixelBuffer) {
         guard state == .capturing else { return }
         if settings.automationEnabled, debugDumped < 16, rows != lastDumpedRows { dumpForDebug(buffer); lastDumpedRows = rows }
+        let previousReference = stitcher.referenceIndex
         let result = stitcher.add(rows)
         switch result {
         case .first:
@@ -176,7 +177,15 @@ final class ScrollCaptureController {
             latestFrame = ScrollFrameOutput.image(of: buffer, rows: 0..<rows.count)
             model.status = .growing
         case .unchanged:
-            break
+            // 拼接器把基准换成了这一帧（画面没变，但第一帧里一闪而过的东西没了）：底栏和还没接过内容时的第一屏都从这一帧取。
+            if stitcher.referenceIndex != previousReference {
+                let image = ScrollFrameOutput.image(of: buffer, rows: 0..<rows.count)
+                latestFrame = image
+                if stitcher.plan.segments.count == 1 {
+                    firstFrame = image
+                    firstIndex = stitcher.referenceIndex
+                }
+            }
         case .mismatch:
             model.status = .mismatch
         case .reachedLimit:

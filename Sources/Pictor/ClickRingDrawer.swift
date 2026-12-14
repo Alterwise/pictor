@@ -76,3 +76,58 @@ enum ClickRingDrawer {
         return sample
     }
 }
+
+/// 录屏时点击圈的状态：还在的圈、补帧用的干净底图、圈淡完后要不要补一帧干净的收尾。只在录屏引擎的串行队列上用。
+/// 圈是直接画在真实画面上的，所以那一帧不能再拿来当以后补帧的底图（不然旧圈会一直留在画面上），要另留一份干净的。
+struct ClickRingCompositor {
+    let scale: CGFloat
+    private(set) var clicks: [ClickRingDrawer.Click] = []
+    /// 最近一帧真实画面的干净版本：那一帧上画了圈时才有；没画圈时那一帧本身就是干净的。
+    private var cleanCopy: CVPixelBuffer?
+    /// 画过圈、还没补干净的收尾帧。
+    private(set) var needsClose = false
+
+    init(scale: CGFloat) {
+        self.scale = scale
+    }
+
+    /// 没有圈要画、也不用收尾：补帧计时器可以停了。
+    var isIdle: Bool { clicks.isEmpty && !needsClose }
+
+    mutating func add(_ point: CGPoint, at time: Double) {
+        clicks.append(ClickRingDrawer.Click(point: point, time: time))
+    }
+
+    /// 真实画面来了：有圈就先留一份干净的，再在这一帧上画圈（原地改）；没有圈时这一帧就是干净底图。
+    mutating func decorate(realFrame pixels: CVPixelBuffer, at time: Double) {
+        expire(at: time)
+        guard !clicks.isEmpty else {
+            cleanCopy = nil
+            return
+        }
+        cleanCopy = ClickRingDrawer.copy(pixels)
+        if ClickRingDrawer.draw(clicks, at: time, scale: scale, on: pixels) > 0 { needsClose = true }
+    }
+
+    /// 补帧：在干净底图上画上还在的圈；圈都淡完了就补一帧干净的收尾。lastFrame 是最近一帧真实画面。
+    /// 返回要写进视频的帧，nil 表示这次不用补。
+    mutating func fill(at time: Double, lastFrame: CVPixelBuffer?) -> CVPixelBuffer? {
+        expire(at: time)
+        guard let base = cleanBase(lastFrame: lastFrame) else { return nil }
+        if clicks.isEmpty {
+            guard needsClose else { return nil }
+            needsClose = false
+            return ClickRingDrawer.copy(base)
+        }
+        guard let frame = ClickRingDrawer.copy(base) else { return nil }
+        if ClickRingDrawer.draw(clicks, at: time, scale: scale, on: frame) > 0 { needsClose = true }
+        return frame
+    }
+
+    /// 干净的底图（停止时补最后一帧也用它）。
+    func cleanBase(lastFrame: CVPixelBuffer?) -> CVPixelBuffer? { cleanCopy ?? lastFrame }
+
+    private mutating func expire(at time: Double) {
+        clicks.removeAll { time - $0.time >= ClickRing.duration }
+    }
+}

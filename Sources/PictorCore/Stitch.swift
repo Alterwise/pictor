@@ -61,7 +61,7 @@ public struct ScrollStitcher: Sendable {
     /// 顶上、底下固定不动的行数（第一次滚动时定下来）。
     public private(set) var header = 0
     public private(set) var footer = 0
-    /// 最近一张用上的帧的编号（底栏从它取）。
+    /// 当前的基准帧编号：最近一张接上的帧，或之后判成「没变」的最新一帧（底栏从它取）。
     public private(set) var referenceIndex = -1
 
     private var body: [StitchSegment] = []
@@ -102,7 +102,13 @@ public struct ScrollStitcher: Sendable {
             return .first
         }
         guard let match = Self.match(from: reference, to: rows, tolerance: tolerance) else { return .mismatch }
-        guard case let .moved(shift, top, bottom) = match else { return .unchanged }
+        guard case let .moved(shift, top, bottom) = match else {
+            // 没变：基准换成最新这一帧。第一帧里一闪而过的东西（刚出现的框线、动画）就不会一直拖着后面对不上。
+            reference = rows
+            referenceIndex = index
+            if body.count == 1 { body[0] = StitchSegment(frame: index, rows: body[0].rows) }
+            return .unchanged
+        }
         if height + shift > maxHeight { return .reachedLimit }
         if !calibrated {
             header = top
