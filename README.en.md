@@ -12,14 +12,14 @@ Pictor is an original tool inspired by common macOS screenshot apps. Its name, i
 
 ## Features
 
-Pictor is built in four stages, and all four are written. Stages 3 and 4 are waiting for testing on a real Mac and may still get small fixes.
+Pictor is built in four stages; all four are written and tested on a real Mac. Scrolling capture stitching and click highlights in recordings are still being fixed.
 
 | Stage | Features | Status |
 |---|---|---|
 | 1 | Area, window and full screen capture; previous area, preset size, quick capture; in-place annotation (14 tools); pins; corner thumbnail | Done |
 | 2 | Text recognition, Chinese ↔ English translation, QR codes, auto redact; color picker, delayed capture; capture history with text search | Done |
-| 3 | Screen recording (MP4 / GIF, system audio and microphone), click highlights, key display, trimming; audio recording; drawing on screen | Written, testing next |
-| 4 | Scrolling capture; beautify; device frames; compare and measure | Written, testing next |
+| 3 | Screen recording (MP4 / GIF, system audio and microphone), click highlights, key display, trimming; audio recording; drawing on screen | Done (click highlights being fixed) |
+| 4 | Scrolling capture; beautify; device frames; compare and measure | Done (scrolling capture being fixed) |
 
 ### Capture
 
