@@ -12,14 +12,14 @@ Pictor is an original tool inspired by common macOS screenshot apps. Its name, i
 
 ## Features
 
-Pictor is built in four stages; all four are written and tested on a real Mac. Scrolling capture stitching and click highlights in recordings are still being fixed.
+Pictor is built in four stages; all four are written and tested on a real Mac.
 
 | Stage | Features | Status |
 |---|---|---|
 | 1 | Area, window and full screen capture; previous area, preset size, quick capture; in-place annotation (14 tools); pins; corner thumbnail | Done |
 | 2 | Text recognition, Chinese ↔ English translation, QR codes, auto redact; color picker, delayed capture; capture history with text search | Done |
-| 3 | Screen recording (MP4 / GIF, system audio and microphone), click highlights, key display, trimming; audio recording; drawing on screen | Done (click highlights being fixed) |
-| 4 | Scrolling capture; beautify; device frames; compare and measure | Done (scrolling capture being fixed) |
+| 3 | Screen recording (MP4 / GIF, system audio and microphone), click highlights, key display, trimming; audio recording; drawing on screen | Done |
+| 4 | Scrolling capture; beautify; device frames; compare and measure | Done |
 
 ### Capture
 
@@ -86,7 +86,9 @@ Pins keep a capture above all windows, handy for comparing:
 
 ### Scrolling capture
 
-- ⌃⇧L (or Scrolling Capture in the capture toolbar): select an area that scrolls, then scroll down slowly yourself. Pictor adds each newly revealed part to the bottom, with a growing preview alongside.
+- ⌃⇧L: select an area that scrolls, then scroll down slowly yourself. Pictor adds each newly revealed part to the bottom.
+- Already selected an area with ⌃A? Click Scrolling Capture in the toolbar (a frame stretching up and down) to start from that selection; a selected window uses its area on screen. The button is dimmed once you’ve annotated or cropped, since scrolling capture records the screen again and the edits would be lost; undo and it comes back.
+- The preview shows the whole long image, shrinking as it grows. Once it would be too small to read, it keeps its width and scrolls along with the newest part, which flashes briefly. Scroll up in the preview to look back; it follows again when new content arrives or you return to the bottom.
 - Bars that stay put at the top or bottom (sticky headers, input boxes) appear only once.
 - When you scroll too fast to line up, Pictor says so instead of stitching it wrong. Images stop at 30,000 pixels.
 - Auto Scroll has Pictor scroll one screen at a time and stop at the end; you can stop it any time. The first time it needs “Device Control and Data Access” (called Accessibility on older macOS).
@@ -132,6 +134,8 @@ Note: Pictor takes these ⌃ keys system-wide, so the matching editing keys in T
 ## Install
 
 Requires macOS 15 or later. Works on Apple silicon and Intel (Intel hasn’t been tested on real hardware).
+
+Download: get `Pictor-<version>.zip` from [Releases](../../releases) (a SHA-256 checksum is attached), unzip it and move Pictor.app to Applications. If macOS blocks it the first time, click “Open Anyway” in System Settings › Privacy & Security, or run `xattr -dr com.apple.quarantine /Applications/Pictor.app`.
 
 Build and install locally (needs Xcode):
 
