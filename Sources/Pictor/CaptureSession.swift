@@ -19,10 +19,10 @@ final class CaptureSession {
         case colorPicker
     }
 
-    /// 这次框选是为了什么：标注，框完直接识别文字 / 翻译，还是选录屏范围。
-    enum Purpose { case edit, recognize, translate, record }
+    /// 这次框选是为了什么：标注，框完直接识别文字 / 翻译，选录屏范围，选长截图区域，还是框完直接带壳。
+    enum Purpose { case edit, recognize, translate, record, scroll, frame }
 
-    enum Finish { case done, copyOnly, saveAs, pin, recognize }
+    enum Finish { case done, copyOnly, saveAs, pin, recognize, beautify, frame }
 
     /// 会话结果。
     struct Result {
@@ -43,6 +43,8 @@ final class CaptureSession {
     var onComplete: ((Result?) -> Void)?
     /// 录屏选好范围时调（之后还会调一次 onComplete(nil) 收尾）。
     var onRecordTarget: ((RecordTarget) -> Void)?
+    /// 长截图选好区域时调（屏、屏内坐标），之后还会调一次 onComplete(nil)。
+    var onScrollTarget: ((Display, CGRect) -> Void)?
 
     private var windows: [OverlayWindow] = []
     /// 选区所在的那块屏。
@@ -144,6 +146,15 @@ final class CaptureSession {
         finished = true
         close()
         onRecordTarget?(target)
+        onComplete?(nil)
+    }
+
+    /// 长截图：区域选好了（或工具条上点了「长截图」），关掉遮罩，开始采集。
+    func finishScroll(display: Display, rect: CGRect) {
+        guard !finished else { return }
+        finished = true
+        close()
+        onScrollTarget?(display, rect)
         onComplete?(nil)
     }
 

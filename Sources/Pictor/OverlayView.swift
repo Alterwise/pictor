@@ -131,6 +131,11 @@ final class OverlayView: NSView {
             session.finishRecord(.window(id: window.id, display: display, frame: window.frame))
             return
         }
+        if session.purpose == .scroll {
+            // 长截图按窗口在屏上的范围采集。
+            session.finishScroll(display: display, rect: SelectionGeometry.highlight(for: window, within: bounds))
+            return
+        }
         guard let frozen = session.frozen, !loadingWindow else { return }
         session.becameActive(self)
         loadingWindow = true
@@ -206,6 +211,18 @@ final class OverlayView: NSView {
             // ⌃W：框好区域（或 ⌘A 整屏）就交给录屏控制条。
             let display = self.display
             DispatchQueue.main.async { [weak self] in self?.session.finishRecord(.area(display: display, rect: rect)) }
+            needsDisplay = true
+            return
+        }
+        if session.purpose == .scroll, let rect = selectionRect {
+            let display = self.display
+            DispatchQueue.main.async { [weak self] in self?.session.finishScroll(display: display, rect: rect) }
+            needsDisplay = true
+            return
+        }
+        if session.purpose == .frame {
+            // ⌃R：框好就打开带壳面板。
+            DispatchQueue.main.async { [weak self] in self?.session.finish(.frame) }
             needsDisplay = true
             return
         }
@@ -366,6 +383,12 @@ final class OverlayView: NSView {
         case .recognize: session.finish(.recognize)
         case .redact: autoRedact()
         case .qr: showQRCodes()
+        case .scroll:
+            // 只有框选的区域能接着滚动采集（窗口、重新编辑的图没有可滚的屏幕内容）。
+            guard isAreaSelection, let rect = selectionRect else { return NSSound.beep() }
+            session.finishScroll(display: display, rect: rect)
+        case .beautify: session.finish(.beautify)
+        case .frame: session.finish(.frame)
         }
     }
 

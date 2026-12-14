@@ -10,6 +10,7 @@ final class HistoryWindowController {
     var onCopy: ((URL) -> Void)?
     var onPin: ((URL) -> Void)?
     var onEdit: ((URL) -> Void)?
+    var onCompare: ((URL, URL) -> Void)?
 
     init(store: HistoryStore) {
         self.store = store
@@ -20,7 +21,8 @@ final class HistoryWindowController {
         if window == nil {
             let actions = HistoryActions(copy: { [weak self] in self?.onCopy?($0) },
                                          pin: { [weak self] in self?.onPin?($0) },
-                                         edit: { [weak self] in self?.onEdit?($0) })
+                                         edit: { [weak self] in self?.onEdit?($0) },
+                                         compare: { [weak self] in self?.onCompare?($0, $1) })
             let host = NSHostingView(rootView: HistoryView(store: store, actions: actions))
             let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 820, height: 560),
                                   styleMask: [.titled, .closable, .resizable, .miniaturizable], backing: .buffered, defer: false)
@@ -48,6 +50,7 @@ struct HistoryActions {
     let copy: (URL) -> Void
     let pin: (URL) -> Void
     let edit: (URL) -> Void
+    let compare: (URL, URL) -> Void
 }
 
 struct HistoryView: View {
@@ -115,6 +118,12 @@ struct HistoryView: View {
                 Button(L10n.text("history.copy")) { single.map { actions.copy(store.url(for: $0)) } }.disabled(single == nil)
                 Button(L10n.text("history.pin")) { single.map { actions.pin(store.url(for: $0)) } }.disabled(single == nil)
                 Button(L10n.text("history.edit")) { single.map { actions.edit(store.url(for: $0)) } }.disabled(single == nil)
+                Button(L10n.text("history.compare")) {
+                    let pair = selection.sorted()
+                    if pair.count == 2 { actions.compare(store.url(for: pair[0]), store.url(for: pair[1])) }
+                }
+                .disabled(selection.count != 2)
+                .help(L10n.text("history.compareHint"))
                 Button(L10n.text("history.reveal")) {
                     NSWorkspace.shared.activateFileViewerSelecting(selection.map { store.url(for: $0) })
                 }

@@ -82,6 +82,8 @@ enum DebugAutomation {
             switch value("action") {
             case "copy": coordinator.session?.finish(.copyOnly)
             case "pin": coordinator.session?.finish(.pin)
+            case "beautify": coordinator.session?.finish(.beautify)
+            case "frame": coordinator.session?.finish(.frame)
             default: coordinator.session?.finish(.done)
             }
         case "/cancel":
@@ -161,6 +163,32 @@ enum DebugAutomation {
                 writeStatus(coordinator: coordinator)
             }
             return
+        case "/scroll":
+            // 长截图：do=start 按 display、x、y、w、h（屏内坐标，点）开始采集；auto 自动滚动；finish 完成；cancel 取消。
+            switch value("do") {
+            case "start":
+                let (layout, _) = ScreenCapturer.currentLayout()
+                let name = value("display") ?? "primary"
+                guard let display = name == "primary" ? layout.displays.first(where: { $0.frame.origin == .zero })
+                                                      : layout.displays.first(where: { $0.frame.origin != .zero }),
+                      let x = number("x"), let y = number("y"), let w = number("w"), let h = number("h") else { break }
+                coordinator.scroll.begin(display: display, rect: CGRect(x: x, y: y, width: w, height: h))
+            case "auto": coordinator.scroll.toggleAuto()
+            case "finish": coordinator.scroll.finish()
+            case "cancel": coordinator.scroll.cancel()
+            default: break
+            }
+        case "/beautify":
+            // 美化 / 带壳面板：frame=macWindow 等换外壳，preset=ocean 换背景，padding=数字，ratio=wide 等；do=done 完成。
+            if let raw = value("frame"), let frame = DeviceFrame(rawValue: raw) { coordinator.beautify.model?.options.frame = frame }
+            if let raw = value("preset"), let preset = BackgroundPreset(rawValue: raw) { coordinator.beautify.model?.options.preset = preset }
+            if let padding = number("padding") { coordinator.beautify.model?.options.padding = padding }
+            if let raw = value("ratio"), let ratio = AspectRatio(rawValue: raw) { coordinator.beautify.model?.options.ratio = ratio }
+            if value("do") == "done" { coordinator.beautify.confirm() }
+        case "/compare":
+            if let a = value("a"), let b = value("b") {
+                coordinator.compare.open(URL(fileURLWithPath: a), URL(fileURLWithPath: b))
+            }
         case "/openPreview":
             if let url = coordinator.recording.lastRecording ?? coordinator.audio.lastRecording {
                 let kind: ThumbnailController.Kind = url.pathExtension == "gif" ? .gif : url.pathExtension == "m4a" ? .audio : .video
@@ -218,6 +246,14 @@ enum DebugAutomation {
         status["audioState"] = coordinator.audio.state.rawValue
         if let url = coordinator.audio.lastRecording { status["lastAudio"] = url.path }
         if let error = coordinator.audio.lastError { status["audioError"] = error }
+        status["scrollState"] = coordinator.scroll.state.rawValue
+        status["scrollHeight"] = coordinator.scroll.height
+        status["scrollStatus"] = String(describing: coordinator.scroll.model.status)
+        status["scrollAuto"] = coordinator.scroll.isAutoScrolling
+        status["beautifyOpen"] = coordinator.beautify.model != nil
+        if let base = coordinator.session?.activeView?.canvasController?.model.baseImage {
+            status["baseImageSize"] = [base.width, base.height]
+        }
         status["annotating"] = coordinator.annotator.isActive
         status["annotationItems"] = coordinator.annotator.itemCount
         if let lastTrimmed { status["lastTrimmed"] = lastTrimmed.path }

@@ -13,6 +13,9 @@ final class CaptureCoordinator {
     private(set) lazy var recording = RecordingController(settings: settings, thumbnail: thumbnail)
     private(set) lazy var audio = AudioRecordingController(settings: settings, thumbnail: thumbnail)
     let annotator = ScreenAnnotator()
+    private(set) lazy var scroll = ScrollCaptureController(settings: settings)
+    let beautify = BeautifyWindowController()
+    let compare = CompareWindowController()
     private let countdown = CountdownHUD()
     private(set) var session: CaptureSession?
     private var starting = false
@@ -36,6 +39,8 @@ final class CaptureCoordinator {
         thumbnail.onOpenMedia = { [weak self] item in self?.preview.open(item.fileURL, kind: item.kind) }
         pins.onReedit = { [weak self] image, scale in self?.reedit(image: image, scale: scale, overwrite: nil) }
         pins.onRecognize = { [weak self] image, frame in self?.recognize(image, near: frame, translate: false) }
+        // 长截图拼好后进入标注工具条，和普通截图一样复制、保存、钉图。
+        scroll.onFinished = { [weak self] image, scale in self?.reedit(image: image, scale: scale, overwrite: nil) }
         // 屏幕标注的窗口要录进视频；录制中开关标注时更新录屏的过滤器。
         recording.extraIncludedWindows = { [weak self] in self?.annotator.windowNumbers ?? [] }
         annotator.onWindowsChanged = { [weak self] in self?.recording.refreshIncludedWindows() }
@@ -76,6 +81,9 @@ final class CaptureCoordinator {
             guard !recording.isActive else { return NSSound.beep() }
             audio.toggle()
         case .screenAnnotate: annotator.toggle()
+        case .scrollCapture:
+            if scroll.state == .capturing { scroll.finish() } else { start(.area, purpose: .scroll) }
+        case .frameCapture: start(.area, purpose: .frame)
         default: NSSound.beep()
         }
     }
@@ -110,6 +118,7 @@ final class CaptureCoordinator {
     private func present(_ session: CaptureSession, overwrite: URL? = nil) {
         self.session = session
         session.onRecordTarget = { [weak self] target in self?.recording.begin(target) }
+        session.onScrollTarget = { [weak self] display, rect in self?.scroll.begin(display: display, rect: rect) }
         session.onComplete = { [weak self] result in
             guard let self else { return }
             self.session = nil
@@ -164,6 +173,15 @@ final class CaptureCoordinator {
             saveAs(image)
         case .recognize:
             recognize(image, near: result.screenRect, translate: result.purpose == .translate)
+        case .beautify, .frame:
+            openBeautify(image, scale: result.model.scale, deviceFrame: result.action == .frame)
+        }
+    }
+
+    /// 美化 / 带壳面板：完成后带着新图回到标注工具条；取消也回到工具条，图不变。
+    func openBeautify(_ image: CGImage, scale: CGFloat, deviceFrame: Bool) {
+        beautify.open(image: image, scale: scale, deviceFrame: deviceFrame, settings: settings) { [weak self] result in
+            self?.reedit(image: result ?? image, scale: scale, overwrite: nil)
         }
     }
 

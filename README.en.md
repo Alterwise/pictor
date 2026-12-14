@@ -12,14 +12,14 @@ Pictor is an original tool inspired by common macOS screenshot apps. Its name, i
 
 ## Features
 
-Pictor is built in four stages. This version finishes **stage 2**. Features from later stages are dimmed in the menu with a “Stage N” badge and don’t take any shortcut.
+Pictor is built in four stages, and all four are written. Stages 3 and 4 are waiting for testing on a real Mac and may still get small fixes.
 
 | Stage | Features | Status |
 |---|---|---|
 | 1 | Area, window and full screen capture; previous area, preset size, quick capture; in-place annotation (14 tools); pins; corner thumbnail | Done |
 | 2 | Text recognition, Chinese ↔ English translation, QR codes, auto redact; color picker, delayed capture; capture history with text search | Done |
-| 3 | Screen recording (MP4 / GIF, system audio and microphone), click highlights, key display, trimming; audio recording; drawing on screen | In progress |
-| 4 | Scrolling capture; beautify; device frames; compare and measure | Not started |
+| 3 | Screen recording (MP4 / GIF, system audio and microphone), click highlights, key display, trimming; audio recording; drawing on screen | Written, testing next |
+| 4 | Scrolling capture; beautify; device frames; compare and measure | Written, testing next |
 
 ### Capture
 
@@ -66,6 +66,41 @@ Pins keep a capture above all windows, handy for comparing:
 - Click Pin in the toolbar or press ⌘P. ⌃S pins the image on the clipboard at the pointer (text on the clipboard is turned into an image first).
 - Drag to move, scroll to zoom, ⌥-scroll to change opacity, double-click to close. Right-click for Copy, Save As, Edit, Opacity, Actual Size, Close and Close All.
 - ⌃H hides every pin; press it again to show them. Pins follow you across Spaces.
+
+### Screen and audio recording
+
+- ⌃W picks what to record the same way as a capture: drag an area, click a window, or press ⌘A for the whole display. A control bar then offers:
+  - MP4 or GIF;
+  - system audio and microphone (both off by default);
+  - click highlights (a fading circle at each click) and Show Keys (the keys you press, at the bottom of the recording).
+- Click Start Recording and a countdown runs (3 seconds by default, 0–10 in Settings). While recording, the menu bar icon turns into a red dot with a timer, and a dashed frame marks the area (it isn’t recorded).
+- ⌃P pauses and resumes (Pictor takes this key only while recording); ⌃W or the menu bar stops. Paused time isn’t in the video.
+- Recordings go to “Pictures/Pictor/Recordings” with a corner thumbnail. Click it to preview and trim the start and end into a new copy; the original stays. GIFs can be trimmed too.
+- MP4 is 30 frames per second by default (60 in Settings) at the display’s native resolution; GIF is 15 frames per second, at most 1280 pixels on the long side.
+- A window recording follows that window even when it’s covered or moved (click circles and keys aren’t included then).
+- ⌃E records audio: system audio and/or microphone (microphone only by default), saved as m4a in “Pictures/Pictor/Audio”. Press ⌃E again to stop.
+
+### Drawing on screen
+
+⌃B lets you draw right on the screen without capturing: pen, highlighter, arrow, box and text, picked with a small toolbar along with the color. ⌘Z undoes. Esc or ⌃B again exits and clears everything. Apps underneath can’t be clicked while you draw, and anything you draw shows up in a screen recording.
+
+### Scrolling capture
+
+- ⌃⇧L (or Scrolling Capture in the capture toolbar): select an area that scrolls, then scroll down slowly yourself. Pictor adds each newly revealed part to the bottom, with a growing preview alongside.
+- Bars that stay put at the top or bottom (sticky headers, input boxes) appear only once.
+- When you scroll too fast to line up, Pictor says so instead of stitching it wrong. Images stop at 30,000 pixels.
+- Auto Scroll has Pictor scroll one screen at a time and stop at the end; you can stop it any time. The first time it needs “Device Control and Data Access” (called Accessibility on older macOS).
+- Done opens the long image in the annotation toolbar, ready to mark up, copy, save or pin.
+
+### Beautify and device frames
+
+- Beautify in the toolbar: background (four gradients, two solid colors, or your own color), padding from 0 to 200 pixels, corner radius, shadow, and ratio (auto, 16:9, 4:3, 1:1), with a live preview. Your settings are remembered.
+- ⌃R (or Device Frame in the toolbar) puts the capture in a frame: Mac window, browser, laptop or phone. The frames are generic shapes drawn in lines and blocks of color, and share the background and padding with Beautify.
+- Done goes back to the toolbar so you can copy or save.
+
+### Compare and measure
+
+In the history window, ⌘-click two images and click Compare: side by side, overlaid with an opacity slider, or a difference view that marks changed pixels in red and shows how much changed. Different sizes line up at the top-left corner. Turn on Measure and drag a box to see its width, height and diagonal in pixels.
 
 ## Shortcuts
 
@@ -122,6 +157,14 @@ Without the permission Pictor doesn’t register shortcuts, so it never takes ke
 tccutil reset ScreenCapture io.github.maxiaoyancn.pictor
 ```
 
+Other permissions are asked for only when a feature needs them. They’re all in System Settings › Privacy & Security, and Settings › Permissions shows which ones are on:
+
+| Permission | When | Without it |
+|---|---|---|
+| Microphone | The first time you turn on the microphone for a recording (click Allow) | Only system audio is recorded |
+| Input Monitoring | The first time you turn on Show Keys; reopen Pictor afterwards | Keys don’t appear in recordings |
+| Device Control and Data Access (Accessibility on older macOS) | The first time you click Auto Scroll | You scroll scrolling captures yourself |
+
 ## FAQ
 
 **What if I also run another screenshot tool?**
@@ -148,19 +191,20 @@ flowchart TB
     subgraph APP["Pictor: menu bar app (UI and system calls)"]
         direction LR
         CAP["Capture<br/>ScreenCapturer"] --> OVL["Overlay, annotation<br/>OverlayWindow<br/>CanvasController"] --> OUT["Export, output<br/>AnnotationRenderer<br/>ImageOutput"] --> AFTER["After capture<br/>thumbnail, pins<br/>history window"]
-        REC["Recognition panel<br/>text, QR codes<br/>translation"]
-        UI["Settings, welcome<br/>SwiftUI"]
+        REC["Recognition panel<br/>text, QR codes<br/>translation"] ~~~ RECORD["Screen, audio recording<br/>RecordingController<br/>ScreenRecorder"] ~~~ SCROLL["Scrolling capture<br/>ScrollCapture<br/>Controller"] ~~~ BEAU["Beautify, frames<br/>BeautifyRenderer"]
+        ANNO["Drawing on screen<br/>ScreenAnnotator"] ~~~ COMP["Compare, measure<br/>CompareWindow"] ~~~ UI["Settings, welcome<br/>SwiftUI"]
     end
 
     subgraph CORE["PictorCore: pure logic (no AppKit, unit tested)"]
         direction LR
         C1["ScreenLayout<br/>coordinate spaces"] ~~~ C2["SelectionGeometry<br/>selection, handles<br/>window hits"] ~~~ C3["AnnotationDocument<br/>annotations<br/>undo and redo"] ~~~ C4["ShortcutMap<br/>defaults, conflicts<br/>reserved keys"]
-        C5["SensitiveDetector<br/>sensitive text"] ~~~ C6["HistoryIndex<br/>Retention, FileNamer<br/>history, retention, names"] ~~~ C7["TextLayout<br/>TranslationDirection<br/>ColorFormat"]
+        C5["SensitiveDetector<br/>sensitive text"] ~~~ C6["HistoryIndex<br/>Retention, FileNamer<br/>history, retention, names"] ~~~ C7["TextLayout<br/>TranslationDirection<br/>ColorFormat"] ~~~ C8["ScrollStitcher<br/>stitching"]
+        C9["RecordingGeometry<br/>PauseTimeline<br/>GifPlan, GifTrim"] ~~~ C10["BeautifyLayout<br/>DeviceFrameLayout<br/>PixelDiff"]
     end
 
     subgraph SYS["Apple frameworks and system services"]
         direction LR
-        F1["ScreenCaptureKit<br/>CoreGraphics"] ~~~ F2["Vision<br/>Translation"] ~~~ F3["Core Image<br/>ImageIO"] ~~~ F4["AppKit, SwiftUI<br/>NSPasteboard<br/>SMAppService"]
+        F1["ScreenCaptureKit<br/>CoreGraphics"] ~~~ F2["Vision<br/>Translation"] ~~~ F3["AVFoundation, AVKit<br/>Core Image, ImageIO"] ~~~ F4["AppKit, SwiftUI<br/>NSPasteboard<br/>SMAppService"]
     end
 
     ENTRY --> APP
@@ -168,8 +212,6 @@ flowchart TB
     CORE ~~~ SYS
     APP -- calls --> SYS
 ```
-
-Screen recording, scrolling capture and the rest of stages 3 and 4 will be added to this diagram when they ship.
 
 ### One area capture, start to finish
 
@@ -217,6 +259,11 @@ sequenceDiagram
 - **Auto redact.** After text recognition, SensitiveDetector finds email addresses, phone numbers, IP addresses and keys with regular expressions, checks the check digit of ID numbers and runs the Luhn check on card numbers to cut false positives, and resolves overlapping matches by priority. Every match becomes a pixelate annotation, undone in one step.
 - **History search.** Pictor watches the save folder (DispatchSource); new images get their text recognized in the background with Vision and written to `~/Library/Application Support/Pictor/history-index.json`. Search matches both the text in the image and the date in the file name.
 - **Output.** ImageIO encodes PNG, JPG and HEIC (JPG has no alpha channel, so it gets a white background). The clipboard carries both PNG and TIFF so any app can paste it. The thumbnail is a drag source that hands over the real file.
+- **Recordings are written as they happen.** The ScreenCaptureKit stream delivers frames, system audio and microphone, and AVAssetWriter writes the MP4 directly (switching to HEVC for very large frames). Pausing drops those frames and shifts later timestamps back (PauseTimeline in Core), so the video shows no gap; when nothing on screen changes there are no new frames, so on stop the last frame is extended to the stop time. System audio and microphone are written as two tracks and mixed into one afterwards, because many players only play the first track.
+- **GIFs and trimming.** A GIF is recorded as MP4 first, then GifPlan in Core picks 15 frames per second and shrinks the long side to 1280 pixels, and ImageIO writes it. Frame delays are rounded on the running total (7, 6, 7 hundredths of a second in turn), so the GIF is exactly as long as the video. Trimming an MP4 copies that stretch with AVAssetExportSession without re-encoding; trimming a GIF just keeps a range of frames.
+- **Click circles and keys are recorded; the dashed frame isn’t.** An area recording excludes Pictor’s own windows except the click circle, key display and drawing windows, and the filter is updated live when drawing starts or stops mid-recording. Show Keys uses a listen-only keyboard tap (Input Monitoring); clicks come from a global mouse monitor, which needs no permission.
+- **Scrolling capture lines up rows.** The area is captured about 10 times a second and each row gets a fingerprint (the moving scroll bar on the right is skipped, and single-color rows count as 0 and are ignored). ScrollStitcher in Core first finds the rows at the top and bottom that stay identical — the fixed bars — then finds how far the middle moved, and adds only the newly revealed rows. If no shift lines up, it reports a mismatch instead of forcing it. Auto Scroll posts pixel-precise scroll events with CGEvent and stops after two steps with nothing new.
+- **Beautify, frames and compare do their layout in Core.** Canvas size, image position and the screen area of each frame come from BeautifyLayout and DeviceFrameLayout, which have hand-checked unit tests; the app just draws to that layout, with the same drawing code for preview and export (the preview uses a smaller copy so it stays quick). Compare turns both images into RGBA pixels, and PixelDiff compares them aligned at the top-left, marking a pixel red when any channel differs by more than the tolerance.
 - **Updates keep the permission.** The app is ad-hoc signed with a designated requirement that only checks the bundle ID. macOS ties privacy permissions to the designated requirement, so Screen Recording permission survives a rebuild and reinstall.
 - **Apple frameworks only.** No third-party dependencies and no Xcode project: the whole thing is one Swift package, and a script assembles the executable into an .app, builds it as a universal binary and signs it.
 
@@ -224,8 +271,8 @@ sequenceDiagram
 
 | Path | What's there |
 |---|---|
-| `Sources/PictorCore` | Pure logic (Swift 6 language mode): shortcut table, screen coordinates and selection geometry, annotation document, toolbar placement, file names, retention, sensitive text detection, line joining, translation direction, color formats, history index |
-| `Sources/Pictor` | The menu bar app (AppKit + SwiftUI): capture, overlay and toolbar, annotation drawing, output, pins, thumbnail, recognition panel, history window, settings, welcome window |
+| `Sources/PictorCore` | Pure logic (Swift 6 language mode): shortcut table, screen coordinates and selection geometry, annotation document, toolbar placement, file names, retention, sensitive text detection, line joining, translation direction and language pack progress, color formats, history index, recording area and pause timeline, GIF frame plan and trimming, key display, scroll stitching, beautify and frame layout, pixel compare |
+| `Sources/Pictor` | The menu bar app (AppKit + SwiftUI): capture, overlay and toolbar, annotation drawing, output, pins, thumbnail, recognition panel, history window, screen and audio recording, preview and trimming, drawing on screen, scrolling capture, beautify and frames, compare window, settings, welcome window |
 | `Tests/PictorCoreTests` | Unit tests for Core (Swift Testing) |
 | `Resources` | Info.plist, icon, Chinese and English strings |
 | `scripts` | Build and bundle, install, privacy check, icon generation |

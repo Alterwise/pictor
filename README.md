@@ -12,14 +12,14 @@ Pictor 是自己做的原创工具，功能参照常见的 macOS 截图工具。
 
 ## 功能
 
-功能分四期做完。当前版本做到 **第 2 期**，没做好的功能在菜单里灰显并标「第 N 期」，也不占快捷键。
+功能分四期做，四期都已写完。第 3、4 期还在等真机自测，测完可能还有小改动。
 
 | 期 | 功能 | 状态 |
 |---|---|---|
 | 1 | 区域、窗口、整屏截图；上次区域、预设尺寸、快速截图；原地标注（14 种工具）；贴图；角落缩略图 | 已完成 |
 | 2 | 识别文字、中英互译、二维码、一键自动打码；取色、延时截图；截图历史和文字搜索 | 已完成 |
-| 3 | 录屏（MP4 / GIF、系统声音和麦克风）、点击高亮、显示按键、剪头尾；录音；屏幕标注 | 开发中 |
-| 4 | 滚动长截图；美化；带壳截图；截图对比和测量 | 未开始 |
+| 3 | 录屏（MP4 / GIF、系统声音和麦克风）、点击高亮、显示按键、剪头尾；录音；屏幕标注 | 已写完，待自测 |
+| 4 | 滚动长截图；美化；带壳截图；截图对比和测量 | 已写完，待自测 |
 
 ### 截图
 
@@ -66,6 +66,41 @@ Pictor 是自己做的原创工具，功能参照常见的 macOS 截图工具。
 - 工具条上点「钉到屏幕」或按 ⌘P；⌃S 把剪贴板里的图钉到鼠标位置（剪贴板是文字时排成图再钉）。
 - 拖着挪；滚轮缩放；⌥ 加滚轮调透明度；双击关闭；右键菜单里有复制、另存为、重新编辑、透明度、原始大小、关闭、关闭全部。
 - ⌃H 一次隐藏所有贴图，再按一次全部显示回来。切换桌面空间时贴图跟着你。
+
+### 录屏和录音
+
+- ⌃W 像截图一样选范围：拖框选区域、单击选窗口、⌘A 选整块屏。选好后出控制条：
+  - 格式 MP4 或 GIF；
+  - 系统声音、麦克风（默认都关）；
+  - 点击高亮（每次点击出一个淡出的圆圈）、显示按键（录制范围底部显示刚按的键）。
+- 点「开始录制」后倒数（默认 3 秒，设置里能改 0～10 秒）。录的时候菜单栏图标变成红点加计时，范围外一圈虚线框（不会录进去）。
+- ⌃P 暂停和继续（只在录屏时占用这个键），⌃W 或点菜单栏停止。暂停的那段不在视频里。
+- 录完存到「图片/Pictor/录屏」，角落出缩略图。点缩略图打开预览，能剪掉开头和结尾另存一份，原文件保留，GIF 也能剪。
+- MP4 默认每秒 30 帧（设置里可改 60），按屏幕原生清晰度录；GIF 每秒 15 帧，最长边不超过 1280 像素。
+- 选了窗口时只录那个窗口，被挡住、挪走也照录它本身（这时点击圆圈和按键浮层录不进去）。
+- ⌃E 录音：系统声音、麦克风（默认只开麦克风），存成 m4a 放到「图片/Pictor/录音」，再按 ⌃E 停止。
+
+### 屏幕标注
+
+⌃B 直接在屏幕上画，不截图：画笔、高亮笔、箭头、方框、文字，小工具条选工具和颜色，⌘Z 撤销。按 Esc 或再按 ⌃B 退出，画的全部清掉。标注时下面的 App 点不到；边标注边录屏，画的会录进视频。
+
+### 长截图
+
+- ⌃⇧L 框选一块会滚动的区域（或在截图工具条上点「长截图」），然后自己慢慢往下滚，Pictor 自动把滚出来的新内容接到下面，旁边显示正在变长的预览。
+- 顶上、底下固定不动的栏（吸顶导航、底部输入框）只出现一次。
+- 滚太快对不上时提示「滚慢一点」，不会悄悄拼错。最长 30000 像素。
+- 「自动滚动」：Pictor 自己一屏一屏往下滚，到底了自动停，随时能停。第一次用要给「设备控制和数据访问」权限（旧版系统叫「辅助功能」）。
+- 点「完成」后长图进入标注工具条，和普通截图一样标注、复制、保存、钉图。
+
+### 美化和带壳
+
+- 工具条上点「美化」：背景（四种渐变、两种纯色，也能自选颜色）、留白 0～200 像素、圆角、阴影、比例（自动 / 16:9 / 4:3 / 1:1），右边实时预览。参数下次还记得。
+- ⌃R 框选完（或在工具条点「带壳」）套一个外壳：Mac 窗口、浏览器、笔记本、手机。外壳是线条和色块画的通用样子，背景和留白跟美化共用。
+- 点「完成」回到工具条，接着复制、保存。
+
+### 对比和测量
+
+在历史窗口里按住 ⌘ 选两张图，点「对比」：左右并排、叠在一起拖滑杆调透明度、差异高亮（不同的像素标红，显示差异比例）。尺寸不同按左上角对齐。打开「测量」后在图上拖一个框，显示像素宽、高和对角线长度。
 
 ## 快捷键
 
@@ -122,6 +157,14 @@ Pictor 是自己做的原创工具，功能参照常见的 macOS 截图工具。
 tccutil reset ScreenCapture io.github.maxiaoyancn.pictor
 ```
 
+别的权限只在用到时才要，都在「系统设置 › 隐私与安全性」里，也能在「设置 › 权限」里看开没开：
+
+| 权限 | 什么时候要 | 不给会怎样 |
+|---|---|---|
+| 麦克风 | 录屏或录音时第一次打开麦克风（系统弹窗点「允许」） | 只能录系统声音 |
+| 输入监控 | 录屏时第一次打开「显示按键」，打开后重新打开 Pictor | 录屏里不显示按键 |
+| 设备控制和数据访问（旧版叫「辅助功能」） | 长截图第一次点「自动滚动」 | 长截图只能自己滚 |
+
 ## 常见问题
 
 **和别的截图工具一起用会怎样？**
@@ -148,19 +191,20 @@ flowchart TB
     subgraph APP["Pictor：菜单栏 App（界面和系统调用）"]
         direction LR
         CAP["截图采集<br/>ScreenCapturer"] --> OVL["遮罩和原地标注<br/>OverlayWindow<br/>CanvasController"] --> OUT["导出和输出<br/>AnnotationRenderer<br/>ImageOutput"] --> AFTER["截完之后<br/>缩略图、贴图<br/>历史窗口"]
-        REC["识别面板<br/>文字、二维码<br/>翻译"]
-        UI["设置、欢迎页<br/>SwiftUI"]
+        REC["识别面板<br/>文字、二维码<br/>翻译"] ~~~ RECORD["录屏、录音<br/>RecordingController<br/>ScreenRecorder"] ~~~ SCROLL["长截图<br/>ScrollCapture<br/>Controller"] ~~~ BEAU["美化、带壳<br/>BeautifyRenderer"]
+        ANNO["屏幕标注<br/>ScreenAnnotator"] ~~~ COMP["对比和测量<br/>CompareWindow"] ~~~ UI["设置、欢迎页<br/>SwiftUI"]
     end
 
     subgraph CORE["PictorCore：纯逻辑（不依赖 AppKit，有单元测试）"]
         direction LR
         C1["ScreenLayout<br/>三套坐标换算"] ~~~ C2["SelectionGeometry<br/>选区、控制点<br/>窗口命中"] ~~~ C3["AnnotationDocument<br/>标注数据<br/>撤销重做"] ~~~ C4["ShortcutMap<br/>默认键、撞键<br/>保留键"]
-        C5["SensitiveDetector<br/>敏感信息识别"] ~~~ C6["HistoryIndex<br/>Retention、FileNamer<br/>历史、保留期、文件名"] ~~~ C7["TextLayout<br/>TranslationDirection<br/>ColorFormat"]
+        C5["SensitiveDetector<br/>敏感信息识别"] ~~~ C6["HistoryIndex<br/>Retention、FileNamer<br/>历史、保留期、文件名"] ~~~ C7["TextLayout<br/>TranslationDirection<br/>ColorFormat"] ~~~ C8["ScrollStitcher<br/>长图拼接"]
+        C9["RecordingGeometry<br/>PauseTimeline<br/>GifPlan、GifTrim"] ~~~ C10["BeautifyLayout<br/>DeviceFrameLayout<br/>PixelDiff"]
     end
 
     subgraph SYS["Apple 框架和系统服务"]
         direction LR
-        F1["ScreenCaptureKit<br/>CoreGraphics"] ~~~ F2["Vision<br/>Translation"] ~~~ F3["Core Image<br/>ImageIO"] ~~~ F4["AppKit、SwiftUI<br/>NSPasteboard<br/>SMAppService"]
+        F1["ScreenCaptureKit<br/>CoreGraphics"] ~~~ F2["Vision<br/>Translation"] ~~~ F3["AVFoundation、AVKit<br/>Core Image、ImageIO"] ~~~ F4["AppKit、SwiftUI<br/>NSPasteboard<br/>SMAppService"]
     end
 
     ENTRY --> APP
@@ -168,8 +212,6 @@ flowchart TB
     CORE ~~~ SYS
     APP -- 调用 --> SYS
 ```
-
-录屏、滚动长截图等第 3、4 期的模块做完后再补进这张图。
 
 ### 一次区域截图怎么走完
 
@@ -217,6 +259,11 @@ sequenceDiagram
 - **自动打码。** 识别出文字后，SensitiveDetector 用正则找邮箱、手机号、IP、密钥，身份证号再验校验位，银行卡号再过 Luhn 校验，减少误报；重叠的命中按优先级取舍。每处命中变成一个马赛克标注，一步就能撤销。
 - **历史搜索。** 监视保存文件夹（DispatchSource），有新图就在后台用 Vision 识别文字，写进 `~/Library/Application Support/Pictor/history-index.json`。搜索同时匹配图里的文字和文件名里的日期。
 - **输出。** ImageIO 编码 PNG、JPG、HEIC（JPG 没有透明通道，铺白底）；剪贴板同时放 PNG 和 TIFF，粘到哪都认。缩略图实现了拖拽源，拖出去的是真实文件。
+- **录屏边录边写文件。** ScreenCaptureKit 的流送来画面、系统声音、麦克风，AVAssetWriter 直接写成 MP4（画面太大时自动换 HEVC）。暂停时丢掉这段的帧，之后的时间戳整体往前挪（Core 的 PauseTimeline），视频里看不出停过；画面不动时没有新帧，停止时把最后一帧补到停止的时刻。系统声音和麦克风先各写一条音轨，录完再混成一条，很多播放器只放第一条。
+- **GIF 和剪头尾。** GIF 先按 MP4 录，再按 Core 的 GifPlan 每秒取 15 帧、缩到最长边 1280 像素，用 ImageIO 写出；每帧停留时间按累计时间取整（7、6、7 百分之一秒轮着来），总长和视频一致。剪 MP4 用 AVAssetExportSession 原样拷贝那一段，不重新编码；剪 GIF 只挑选帧，也不重新编码。
+- **点击圆圈和按键要录进去，虚线框不要。** 录区域时过滤器排除 Pictor 自己的窗口，但把点击圆圈、按键浮层、屏幕标注这几个窗口列为例外；录制中开关屏幕标注时实时换过滤器。显示按键用只读的键盘监听（要「输入监控」权限），点击用全局鼠标监听（不要权限）。
+- **长截图按行对齐。** 每秒约 10 帧采集选区，每一行算一个指纹（右边一条会动的滚动条不算，纯色行记 0、不参与比对）。Core 的 ScrollStitcher 先找出两帧顶上、底下一模一样的行当固定栏，再在中间找滚动的位移，只把新滚出来的几行接到下面；找不到能对上的位移就报「对不上」，不硬拼。自动滚动用 CGEvent 发像素级的滚动事件，连续两次没有新内容就停。
+- **美化、带壳和对比的排版在 Core。** 画布多大、图放哪、四种外壳的屏幕区域都由 BeautifyLayout、DeviceFrameLayout 算（有手算好的单元测试），App 只负责按排版画；预览和导出用同一份绘制代码，预览用缩小图画得快。对比时把两张图转成 RGBA 像素，PixelDiff 按左上角对齐逐像素比，任一通道差超过容差就标红。
 - **更新不用重新授权。** 临时签名（ad-hoc），签名的指定要求只认 Bundle ID。macOS 按指定要求认 App 的隐私权限，所以重新编译安装后录屏权限还在。
 - **只用 Apple 框架。** 没有第三方依赖，也没有 Xcode 工程文件：整个工程是一个 Swift Package，脚本把编出来的可执行文件拼成 .app，编成通用二进制并签名。
 
@@ -224,8 +271,8 @@ sequenceDiagram
 
 | 位置 | 内容 |
 |---|---|
-| `Sources/PictorCore` | 纯逻辑（Swift 6 语言模式）：快捷键表、屏幕坐标和选区几何、标注文档、工具条摆放、文件名、保留期、敏感信息识别、识别结果拼行、翻译方向、颜色格式、历史索引 |
-| `Sources/Pictor` | 菜单栏 App（AppKit + SwiftUI）：截图采集、遮罩和工具条、标注绘制、输出、贴图、缩略图、识别面板、历史窗口、设置、欢迎页 |
+| `Sources/PictorCore` | 纯逻辑（Swift 6 语言模式）：快捷键表、屏幕坐标和选区几何、标注文档、工具条摆放、文件名、保留期、敏感信息识别、识别结果拼行、翻译方向和语言包进度、颜色格式、历史索引、录制范围和暂停时间轴、GIF 抽帧和剪辑、按键显示、长图拼接、美化和外壳排版、像素对比 |
+| `Sources/Pictor` | 菜单栏 App（AppKit + SwiftUI）：截图采集、遮罩和工具条、标注绘制、输出、贴图、缩略图、识别面板、历史窗口、录屏和录音、预览和剪辑、屏幕标注、长截图、美化和带壳、对比窗口、设置、欢迎页 |
 | `Tests/PictorCoreTests` | Core 的单元测试（Swift Testing） |
 | `Resources` | Info.plist、图标、中英文案 |
 | `scripts` | 编译拼包、安装、隐私扫描、生成图标 |

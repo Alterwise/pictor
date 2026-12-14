@@ -41,6 +41,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             coordinator.pins.pin(image, scale: scale, at: CGRect(x: visible.midX - size.width / 2, y: visible.midY - size.height / 2,
                                                                  width: size.width, height: size.height))
         }
+        historyWindow.onCompare = { [weak self] first, second in self?.coordinator.compare.open(first, second) }
         historyWindow.onEdit = { [weak self] url in
             guard let self, let image = HistoryStore.loadImage(url) else { return }
             coordinator.reedit(image: image, scale: (NSScreen.main ?? NSScreen.screens[0]).backingScaleFactor, overwrite: url)

@@ -30,7 +30,7 @@ enum SettingsTab: String, CaseIterable {
         case .record: return NSSize(width: 640, height: 330)
         case .output: return NSSize(width: 640, height: 480)
         case .recognition: return NSSize(width: 640, height: 560)
-        case .permissions: return NSSize(width: 640, height: 340)
+        case .permissions: return NSSize(width: 640, height: 400)
         case .about: return NSSize(width: 640, height: L10n.isChinese ? 600 : 470)
         }
     }
@@ -487,6 +487,7 @@ private struct PermissionSettings: View {
     let permission: ScreenPermission
     @State private var microphone = MicrophonePermission.isGranted
     @State private var inputMonitoring = InputMonitoringPermission.isGranted
+    @State private var deviceControl = AccessibilityPermission.isGranted
 
     var body: some View {
         Form {
@@ -505,6 +506,11 @@ private struct PermissionSettings: View {
                     InputMonitoringPermission.request()
                     InputMonitoringPermission.openSettings()
                 }
+                row(title: AccessibilityPermission.settingName, detail: L10n.text("permission.deviceControlHint"),
+                    granted: deviceControl) {
+                    AccessibilityPermission.request()
+                    AccessibilityPermission.openSettings()
+                }
             } footer: {
                 SettingFooter(text: L10n.text("permission.footer"))
             }
@@ -513,6 +519,7 @@ private struct PermissionSettings: View {
         .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { _ in
             microphone = MicrophonePermission.isGranted
             inputMonitoring = InputMonitoringPermission.isGranted
+            deviceControl = AccessibilityPermission.isGranted
         }
     }
 
@@ -612,7 +619,7 @@ private struct WeChatQRCode: View {
 
 enum AppInfo {
     /// 当前版本做到了第几期。没做到的功能不注册快捷键，菜单里灰显。
-    static let deliveredPhase = 3
+    static let deliveredPhase = 4
 
     static var version: String {
         let short = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "dev"

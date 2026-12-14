@@ -36,6 +36,7 @@ enum Snapshots {
         write(annotationSample(), "annotations-sample", directory)
         for (name, shot) in recognitionShots() { write(shot, "recognition-\(name)-\(language)", directory) }
         for (name, shot) in recordingShots() { write(shot, "\(name)-\(language)", directory) }
+        for (name, shot) in outputShots() { write(shot, "\(name)-\(language)", directory) }
         defaults.removePersistentDomain(forName: suiteName)
     }
 
@@ -94,6 +95,85 @@ enum Snapshots {
             ("audio-setup", shot(AudioSetupView(model: audio, onStart: {}, onCancel: {}))),
             ("annotate-toolbar", shot(ScreenAnnotationToolbar(model: ScreenAnnotationModel(), onUndo: {}, onClear: {}, onClose: {}))),
         ]
+    }
+
+    /// 第 4 期：美化、四种外壳、美化面板、对比窗口、长截图面板。
+    private static func outputShots() -> [(String, Data?)] {
+        guard let data = annotationSample(), let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let sample = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return [] }
+        var shots: [(String, Data?)] = []
+        var options = BeautifyOptions(preset: .mist, customColor: RGBA(r: 0.2, g: 0.5, b: 0.9), padding: 64, radius: 12,
+                                      shadow: true, ratio: .auto, frame: nil)
+        shots.append(("beautify-mist", BeautifyRenderer.render(sample, scale: 2, options: options).flatMap(ImageOutput.pngData)))
+        options.preset = .sunset
+        options.ratio = .wide
+        shots.append(("beautify-sunset-16x9", BeautifyRenderer.render(sample, scale: 2, options: options).flatMap(ImageOutput.pngData)))
+        options.preset = .ocean
+        options.ratio = .auto
+        options.padding = 80
+        for frame in DeviceFrame.allCases {
+            options.frame = frame
+            shots.append(("frame-\(frame.rawValue)", BeautifyRenderer.render(sample, scale: 2, options: options).flatMap(ImageOutput.pngData)))
+        }
+        let suite = "io.github.maxiaoyancn.pictor.snapshots.beautify"
+        if let defaults = UserDefaults(suiteName: suite) {
+            defaults.removePersistentDomain(forName: suite)
+            let settings = AppSettings(defaults: defaults)
+            for deviceFrame in [false, true] {
+                let model = BeautifyModel(image: sample, scale: 2, deviceFrame: deviceFrame, settings: settings)
+                let host = NSHostingView(rootView: BeautifyView(model: model, onDone: {}, onCancel: {}))
+                let window = ScreenshotWindow(contentRect: NSRect(x: 0, y: 0, width: 980, height: 620), styleMask: [.titled, .closable],
+                                              backing: .buffered, defer: false)
+                window.appearance = NSAppearance(named: .aqua)
+                window.contentView = host
+                window.setContentSize(NSSize(width: 980, height: 620))
+                shots.append((deviceFrame ? "beautify-panel-frame" : "beautify-panel", WindowCapture.png(of: window)))
+            }
+            defaults.removePersistentDomain(forName: suite)
+        }
+        // 对比：同一张图，右下角改了一块。
+        let changed: CGImage? = {
+            let width = sample.width, height = sample.height
+            guard let ctx = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+                                      space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+            ctx.draw(sample, in: CGRect(x: 0, y: 0, width: width, height: height))
+            ctx.setFillColor(NSColor.systemTeal.cgColor)
+            ctx.fill(CGRect(x: width - 260, y: 60, width: 180, height: 70))
+            return ctx.makeImage()
+        }()
+        if let changed {
+            let model = CompareModel(a: sample, b: changed, nameA: "A", nameB: "B")
+            if let pa = CompareModel.pixels(sample), let pb = CompareModel.pixels(changed) {
+                let diff = PixelDiff.compare(pa, pb)
+                model.diff = diff
+                model.diffImage = CompareModel.maskImage(diff)
+            }
+            for mode in CompareModel.Mode.allCases {
+                model.mode = mode
+                let host = NSHostingView(rootView: CompareView(model: model))
+                let window = ScreenshotWindow(contentRect: NSRect(x: 0, y: 0, width: 1100, height: 640), styleMask: [.titled, .closable],
+                                              backing: .buffered, defer: false)
+                window.appearance = NSAppearance(named: .aqua)
+                window.contentView = host
+                window.setContentSize(NSSize(width: 1100, height: 640))
+                shots.append(("compare-\(mode.rawValue)", WindowCapture.png(of: window)))
+            }
+        }
+        let scrollModel = ScrollCaptureModel()
+        scrollModel.status = .mismatch
+        scrollModel.height = 4210
+        scrollModel.preview = sample
+        scrollModel.needsAccessibility = true
+        let host = NSHostingView(rootView: ScrollCaptureView(model: scrollModel, onAuto: {}, onDone: {}, onCancel: {}))
+        let window = ScreenshotWindow(contentRect: NSRect(x: 0, y: 0, width: 250, height: 520), styleMask: [.borderless],
+                                      backing: .buffered, defer: false)
+        window.appearance = NSAppearance(named: .aqua)
+        window.backgroundColor = NSColor(calibratedWhite: 0.55, alpha: 1)
+        window.contentView = host
+        window.setContentSize(NSSize(width: 250, height: 520))
+        shots.append(("scroll-panel", WindowCapture.png(of: window)))
+        return shots
     }
 
     private static func onboardingShot(_ view: OnboardingView) -> Data? {

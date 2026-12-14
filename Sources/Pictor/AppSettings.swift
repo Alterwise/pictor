@@ -44,6 +44,13 @@ final class AppSettings {
         static let showKeys = "record.showKeys"
         static let recordingsFolder = "record.folderName"
         static let audioFolder = "audio.folderName"
+        static let beautifyPreset = "beautify.preset"
+        static let beautifyColor = "beautify.customColor"
+        static let beautifyPadding = "beautify.padding"
+        static let beautifyRadius = "beautify.radius"
+        static let beautifyShadow = "beautify.shadow"
+        static let beautifyRatio = "beautify.ratio"
+        static let deviceFrame = "frame.kind"
     }
 
     @ObservationIgnored private let defaults: UserDefaults
@@ -115,6 +122,8 @@ final class AppSettings {
     var recordFormat: RecordingFormat { didSet { defaults.set(recordFormat.rawValue, forKey: Key.recordFormat) } }
     var clickHighlight: Bool { didSet { defaults.set(clickHighlight, forKey: Key.clickHighlight) } }
     var showKeys: Bool { didSet { defaults.set(showKeys, forKey: Key.showKeys) } }
+    /// 带壳截图上次选的外壳，默认 Mac 窗口。
+    var deviceFrame: DeviceFrame { didSet { defaults.set(deviceFrame.rawValue, forKey: Key.deviceFrame) } }
     /// 测量标记画进导出的图，默认不画。
     var measureInExport: Bool { didSet { defaults.set(measureInExport, forKey: Key.measureInExport) } }
 
@@ -181,6 +190,7 @@ final class AppSettings {
         recordFormat = RecordingFormat(rawValue: defaults.string(forKey: Key.recordFormat) ?? "") ?? .mp4
         clickHighlight = defaults.bool(forKey: Key.clickHighlight)
         showKeys = defaults.bool(forKey: Key.showKeys)
+        deviceFrame = DeviceFrame(rawValue: defaults.string(forKey: Key.deviceFrame) ?? "") ?? .macWindow
         lastRegion = defaults.data(forKey: Key.lastRegion).flatMap { try? JSONDecoder().decode(LastRegion.self, from: $0) }
         if let data = defaults.data(forKey: Key.toolStyles),
            let styles = try? JSONDecoder().decode([String: AnnotationStyle].self, from: data) {
@@ -211,6 +221,31 @@ final class AppSettings {
             defaults.set(name, forKey: key)
         }
         return saveFolder.appendingPathComponent(name, isDirectory: true)
+    }
+
+    /// 美化参数（上次用的）：背景、留白、圆角、阴影、比例。带壳面板也用同一套背景和留白。
+    func beautifyOptions(frame: DeviceFrame?) -> BeautifyOptions {
+        let presetRaw = defaults.string(forKey: Key.beautifyPreset)
+        let preset = presetRaw == "custom" ? nil : (BackgroundPreset(rawValue: presetRaw ?? "") ?? .mist)
+        let color = (defaults.array(forKey: Key.beautifyColor) as? [Double]).flatMap { values in
+            values.count == 3 ? RGBA(r: values[0], g: values[1], b: values[2]) : nil
+        } ?? RGBA(r: 0.2, g: 0.5, b: 0.9)
+        return BeautifyOptions(preset: preset, customColor: color,
+                               padding: min(BeautifyLayout.maxPadding, max(0, defaults.object(forKey: Key.beautifyPadding) as? Double ?? 64)),
+                               radius: min(40, max(0, defaults.object(forKey: Key.beautifyRadius) as? Double ?? 12)),
+                               shadow: defaults.object(forKey: Key.beautifyShadow) as? Bool ?? true,
+                               ratio: AspectRatio(rawValue: defaults.string(forKey: Key.beautifyRatio) ?? "") ?? .auto,
+                               frame: frame)
+    }
+
+    func saveBeautify(_ options: BeautifyOptions) {
+        defaults.set(options.preset?.rawValue ?? "custom", forKey: Key.beautifyPreset)
+        defaults.set([Double(options.customColor.r), Double(options.customColor.g), Double(options.customColor.b)], forKey: Key.beautifyColor)
+        defaults.set(Double(options.padding), forKey: Key.beautifyPadding)
+        defaults.set(Double(options.radius), forKey: Key.beautifyRadius)
+        defaults.set(options.shadow, forKey: Key.beautifyShadow)
+        defaults.set(options.ratio.rawValue, forKey: Key.beautifyRatio)
+        if let frame = options.frame { deviceFrame = frame }
     }
 
     func resetShortcuts() {

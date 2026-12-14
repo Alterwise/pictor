@@ -3,7 +3,7 @@ import PictorCore
 
 /// 截图工具条上的操作按钮。
 enum ToolbarAction {
-    case undo, redo, pin, saveAs, copy, cancel, done, recognize, redact, qr
+    case undo, redo, pin, saveAs, copy, cancel, done, recognize, redact, qr, scroll, beautify, frame
 }
 
 /// 选区旁边的工具条：上面一行是工具和操作，选了工具后下面多一行样式栏（颜色、粗细、填充、方式）。
@@ -80,6 +80,10 @@ final class ToolbarView: NSView {
         add(.redact, symbol: "eye.slash", key: "toolbar.redact", to: stack)
         add(.qr, symbol: "qrcode", key: "toolbar.qr", to: stack, tint: .systemYellow)
         actionButtons[.qr]?.isHidden = true
+        stack.addArrangedSubview(Separator())
+        add(.scroll, symbol: "arrow.down.to.line.compact", key: "toolbar.scroll", to: stack)
+        add(.beautify, symbol: "sparkles", key: "toolbar.beautify", to: stack)
+        add(.frame, symbol: "laptopcomputer", key: "toolbar.frame", to: stack)
         stack.addArrangedSubview(Separator())
         add(.pin, symbol: "pin", key: "toolbar.pin", to: stack)
         add(.saveAs, symbol: "square.and.arrow.down", key: "toolbar.saveAs", to: stack)
