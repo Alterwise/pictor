@@ -186,3 +186,26 @@ public enum RecordingFolder: String, Sendable {
         }
     }
 }
+
+// MARK: - 点击高亮
+
+/// 录屏的点击高亮圈：直接画进视频帧里（不靠屏幕上的窗口），所以只要录进视频就一定有。
+public enum ClickRing {
+    public static let duration = 0.6
+    public static let baseRadius: CGFloat = 22
+
+    /// 点击后 elapsed 秒时圆圈多大（像素）、多不透明；还没开始或已经淡完返回 nil。
+    public static func appearance(elapsed: Double, scale: CGFloat) -> (radius: CGFloat, alpha: CGFloat)? {
+        guard elapsed >= 0, elapsed < duration else { return nil }
+        let progress = CGFloat(elapsed / duration)
+        return (baseRadius * scale * (0.5 + 0.9 * progress), 1 - progress)
+    }
+
+    /// 鼠标点击（AppKit 全局坐标）在录制区域里的位置（像素，左上原点）；不在区域里返回 nil。
+    /// display 是这块屏的 AppKit 全局范围，area 是区域在屏内的左上坐标（点）。
+    public static func pixelPoint(appKit point: CGPoint, display: CGRect, area: CGRect, scale: CGFloat) -> CGPoint? {
+        let local = CGPoint(x: point.x - display.minX, y: display.maxY - point.y)
+        guard area.contains(local) else { return nil }
+        return CGPoint(x: (local.x - area.minX) * scale, y: (local.y - area.minY) * scale)
+    }
+}

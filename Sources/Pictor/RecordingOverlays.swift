@@ -171,93 +171,28 @@ final class RecordingHUD {
 
 // MARK: - 点击高亮
 
-/// 「点击高亮」：每次鼠标点击在点击位置出一个慢慢变大、淡出的圆圈。浮层会被录进视频。
-/// 用几个小的透明窗口轮流用（开录前就建好、放在屏上，才进得了「要录进去」的名单）；铺满整块屏的透明窗口录不进去。
+/// 「点击高亮」：监听鼠标点击（全局监听，不要权限），把点击位置交给录屏，圆圈直接画进视频帧（见 ClickRingDrawer）。
+/// 以前用屏幕上的透明小窗口画圈，ScreenCaptureKit 录不进这种窗口的变化，所以改成画进帧里；屏幕上也不会多出东西。
 @MainActor
 final class ClickHighlighter {
-    private var panels: [PassThroughPanel] = []
     private var monitors: [Any] = []
-    private var next = 0
-    private static let size: CGFloat = 120
 
-    var windowNumbers: [Int] { panels.map(\.windowNumber) }
-
-    func start(in area: CGRect) {
+    /// 开始监听；onClick 收到 AppKit 全局坐标。
+    func start(onClick: @escaping (CGPoint) -> Void) {
         stop()
-        for _ in 0..<3 {
-            let frame = NSRect(x: area.midX - Self.size / 2, y: area.midY - Self.size / 2, width: Self.size, height: Self.size)
-            let panel = PassThroughPanel(frame: frame, level: .screenSaver)
-            panel.contentView = ClickRingView(frame: NSRect(origin: .zero, size: frame.size))
-            panel.alphaValue = 0
-            panel.orderFrontRegardless()
-            panels.append(panel)
-        }
         let mask: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown]
-        if let global = NSEvent.addGlobalMonitorForEvents(matching: mask, handler: { [weak self] _ in
-            MainActor.assumeIsolated { self?.flash(at: NSEvent.mouseLocation) }
+        if let global = NSEvent.addGlobalMonitorForEvents(matching: mask, handler: { _ in
+            MainActor.assumeIsolated { onClick(NSEvent.mouseLocation) }
         }) { monitors.append(global) }
-        if let local = NSEvent.addLocalMonitorForEvents(matching: mask, handler: { [weak self] event in
-            MainActor.assumeIsolated { self?.flash(at: NSEvent.mouseLocation) }
+        if let local = NSEvent.addLocalMonitorForEvents(matching: mask, handler: { event in
+            MainActor.assumeIsolated { onClick(NSEvent.mouseLocation) }
             return event
         }) { monitors.append(local) }
-    }
-
-    /// 在某点（AppKit 全局坐标）画一个圆圈。
-    func flash(at point: CGPoint) {
-        guard !panels.isEmpty else { return }
-        let panel = panels[next % panels.count]
-        next += 1
-        panel.setFrameOrigin(NSPoint(x: point.x - Self.size / 2, y: point.y - Self.size / 2))
-        panel.alphaValue = 1
-        (panel.contentView as? ClickRingView)?.play { [weak panel] in panel?.alphaValue = 0 }
     }
 
     func stop() {
         monitors.forEach { NSEvent.removeMonitor($0) }
         monitors = []
-        panels.forEach { $0.orderOut(nil) }
-        panels = []
-    }
-}
-
-/// 一个圆圈：用普通的视图绘制，计时器推动变大、淡出（画进窗口本身，录屏才录得到）。
-private final class ClickRingView: NSView {
-    private var start: TimeInterval?
-    private var timer: Timer?
-    private var done: (() -> Void)?
-    private static let duration = 0.6
-
-    func play(done: @escaping () -> Void) {
-        self.done = done
-        start = ProcessInfo.processInfo.systemUptime
-        needsDisplay = true
-        timer?.invalidate()
-        timer = Timer.scheduledTimer(withTimeInterval: 1.0 / 60, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.needsDisplay = true }
-        }
-    }
-
-    override func draw(_ dirtyRect: NSRect) {
-        NSColor.clear.setFill()
-        bounds.fill()
-        guard let start else { return }
-        let progress = CGFloat((ProcessInfo.processInfo.systemUptime - start) / Self.duration)
-        guard progress < 1 else {
-            self.start = nil
-            timer?.invalidate()
-            timer = nil
-            done?()
-            return
-        }
-        let radius = 22 * (0.5 + 0.9 * progress)
-        let alpha = 1 - progress
-        let rect = NSRect(x: bounds.midX - radius, y: bounds.midY - radius, width: radius * 2, height: radius * 2)
-        let path = NSBezierPath(ovalIn: rect)
-        NSColor.systemYellow.withAlphaComponent(0.35 * alpha).setFill()
-        path.fill()
-        path.lineWidth = 3
-        NSColor.systemYellow.withAlphaComponent(alpha).setStroke()
-        path.stroke()
     }
 }
 

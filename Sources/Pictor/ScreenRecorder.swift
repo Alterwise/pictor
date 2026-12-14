@@ -20,6 +20,8 @@ final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelegate, @uncheck
         let microphoneID: String?
         let ignoresWindowShadow: Bool
         let output: URL
+        /// 每点几像素（画点击圈用）。
+        var scale: CGFloat = 2
     }
 
     enum RecorderError: LocalizedError {
@@ -45,6 +47,11 @@ final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelegate, @uncheck
     private var sessionStarted = false
     private var lastVideo: CMSampleBuffer?
     private var lastVideoTime = -Double.infinity
+    /// 点击高亮：最近的点击（视频时间）、补帧用的干净上一帧、补帧计时器、每点几像素。都只在 queue 上用。
+    private var clicks: [ClickRingDrawer.Click] = []
+    private var cleanLast: CVPixelBuffer?
+    private var clickTimer: DispatchSourceTimer?
+    private var scale: CGFloat = 2
     /// 录到一半流断了（比如录的窗口关了）时通知，参数是错误。在主线程调。
     var onStreamStopped: ((Error) -> Void)?
 
@@ -130,6 +137,7 @@ final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelegate, @uncheck
             self.audioInput = systemInput
             self.micInput = micInput
             self.writesVideo = setup.writesVideo
+            self.scale = setup.scale
         }
         do {
             try await stream.startCapture()
@@ -143,6 +151,43 @@ final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelegate, @uncheck
     /// 录制中换过滤器（比如中途开了屏幕标注，要把标注窗口录进去）。
     func update(filter: SCContentFilter) async {
         try? await stream?.updateContentFilter(filter)
+    }
+
+    /// 记一次点击（像素，左上原点）。之后 0.6 秒里写进视频的每一帧都画上圈；画面不动时也会补帧，让圈的动画完整。
+    func addClick(at point: CGPoint) {
+        let now = Self.hostNow
+        queue.async {
+            guard self.writesVideo, self.sessionStarted, let time = self.timeline.adjusted(now) else { return }
+            self.clicks.append(ClickRingDrawer.Click(point: point, time: time))
+            self.startClickTimer()
+        }
+    }
+
+    private func startClickTimer() {
+        guard clickTimer == nil else { return }
+        let timer = DispatchSource.makeTimerSource(queue: queue)
+        timer.schedule(deadline: .now(), repeating: .milliseconds(33))
+        timer.setEventHandler { [weak self] in self?.fillClickFrame() }
+        timer.resume()
+        clickTimer = timer
+    }
+
+    /// 补帧：圈还没淡完、又有一阵没来新画面时，拿干净的上一帧画上圈写进去。
+    private func fillClickFrame() {
+        guard let time = timeline.adjusted(Self.hostNow) else { return }
+        clicks.removeAll { time - $0.time >= ClickRing.duration }
+        guard !clicks.isEmpty else {
+            clickTimer?.cancel()
+            clickTimer = nil
+            cleanLast = nil
+            return
+        }
+        guard time - lastVideoTime >= 0.03, let input = videoInput, input.isReadyForMoreMediaData,
+              let base = cleanLast ?? lastVideo?.imageBuffer, let frame = ClickRingDrawer.copy(base) else { return }
+        if cleanLast == nil { cleanLast = ClickRingDrawer.copy(base) }
+        ClickRingDrawer.draw(clicks, at: time, scale: scale, on: frame)
+        guard let sample = ClickRingDrawer.sampleBuffer(frame, at: time), input.append(sample) else { return }
+        lastVideoTime = time
     }
 
     func pause() {
@@ -180,6 +225,10 @@ final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelegate, @uncheck
                     self.videoInput?.append(copy)
                 }
                 self.lastVideo = nil
+                self.clickTimer?.cancel()
+                self.clickTimer = nil
+                self.clicks = []
+                self.cleanLast = nil
                 self.videoInput?.markAsFinished()
                 self.audioInput?.markAsFinished()
                 self.micInput?.markAsFinished()
@@ -210,6 +259,11 @@ final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelegate, @uncheck
             }
             guard adjusted > lastVideoTime, let input = videoInput, input.isReadyForMoreMediaData,
                   let buffer = Self.retimed(sampleBuffer, to: adjusted) else { return }
+            if !clicks.isEmpty, let pixels = buffer.imageBuffer {
+                // 有点击圈要画：先留一份干净的给补帧用，再在这一帧上画圈。
+                cleanLast = ClickRingDrawer.copy(pixels)
+                ClickRingDrawer.draw(clicks, at: adjusted, scale: scale, on: pixels)
+            }
             if input.append(buffer) {
                 lastVideo = buffer
                 lastVideoTime = adjusted

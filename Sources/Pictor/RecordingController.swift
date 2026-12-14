@@ -169,7 +169,7 @@ final class RecordingController {
     private func startCapture() async {
         guard state == .countdown, let target, let options else { return }
         do {
-            if options.clickHighlight { clicks.start(in: target.appKitRect) }
+            if options.clickHighlight { clicks.start { [weak self] point in self?.recordClick(at: point) } }
             if options.showKeys { keys.start(in: target.appKitRect) }
             // 小控制条先显示出来，取窗口名单时它已经在屏上，才排除得掉。
             let hud = RecordingHUD(near: target.appKitRect, showsPause: true)
@@ -215,6 +215,7 @@ final class RecordingController {
         let raw = options.format == .gif || both ? RecordingFiles.temporaryURL(extension: "mp4") : final
         finalURL = final
         rawURL = raw
+        clickArea = nil
         switch target {
         case let .area(display, rect):
             guard let scDisplay = content.displays.first(where: { $0.displayID == display.id }),
@@ -222,10 +223,13 @@ final class RecordingController {
                 throw ScreenRecorder.RecorderError.cannotWrite(L10n.text("record.tooSmall"))
             }
             let filter = areaFilter(content: content, display: scDisplay)
-            return ScreenRecorder.Setup(filter: filter, sourceRect: frame.sourceRect, pixelWidth: frame.pixelWidth,
-                                        pixelHeight: frame.pixelHeight, fps: settings.recordFPS, writesVideo: true,
-                                        systemAudio: options.systemAudio, microphone: options.microphone,
-                                        microphoneID: settings.microphoneID, ignoresWindowShadow: false, output: raw)
+            clickArea = (display.frame, frame.sourceRect, display.scale)
+            var setup = ScreenRecorder.Setup(filter: filter, sourceRect: frame.sourceRect, pixelWidth: frame.pixelWidth,
+                                             pixelHeight: frame.pixelHeight, fps: settings.recordFPS, writesVideo: true,
+                                             systemAudio: options.systemAudio, microphone: options.microphone,
+                                             microphoneID: settings.microphoneID, ignoresWindowShadow: false, output: raw)
+            setup.scale = display.scale
+            return setup
         case let .window(id, display, frame):
             guard let window = content.windows.first(where: { $0.windowID == id }) else {
                 throw ScreenRecorder.RecorderError.cannotWrite(L10n.text("record.windowGone"))
@@ -257,7 +261,7 @@ final class RecordingController {
     /// 有的不在名单里（全透明、还没画东西的窗口可能不列出来），就改成只排除名单里 Pictor 的其余窗口，浮层自然会被录进去。
     private func areaFilter(content: SCShareableContent, display: SCDisplay) -> SCContentFilter {
         let bundle = Bundle.main.bundleIdentifier
-        let wanted = Set(clicks.windowNumbers + [keys.windowNumber].compactMap { $0 } + (extraIncludedWindows?() ?? []))
+        let wanted = Set([keys.windowNumber].compactMap { $0 } + (extraIncludedWindows?() ?? []))
         let found = content.windows.filter { wanted.contains(Int($0.windowID)) }
         if found.count == wanted.count, let app = content.applications.first(where: { $0.bundleIdentifier == bundle }) {
             filterInfo = "excludeApp wanted=\(wanted.count) found=\(found.count)"
@@ -347,8 +351,19 @@ final class RecordingController {
         keys.stop()
     }
 
-    /// 调试入口用：在某点闪一下点击圆圈。
-    func debugFlash(at point: CGPoint) { clicks.flash(at: point) }
+    /// 录区域时点击圈换算位置用：屏的 AppKit 全局范围、区域（屏内左上坐标，点）、每点几像素。
+    private var clickArea: (display: CGRect, area: CGRect, scale: CGFloat)?
+
+    /// 一次点击：在录制区域里就交给录屏引擎画进视频。
+    private func recordClick(at point: CGPoint) {
+        guard state == .recording, let recorder, let clickArea,
+              let pixel = ClickRing.pixelPoint(appKit: point, display: clickArea.display, area: clickArea.area, scale: clickArea.scale)
+        else { return }
+        recorder.addClick(at: pixel)
+    }
+
+    /// 调试入口用：当作在某点（AppKit 全局坐标）点了一下。
+    func debugFlash(at point: CGPoint) { recordClick(at: point) }
 }
 
 // MARK: - 控制条界面

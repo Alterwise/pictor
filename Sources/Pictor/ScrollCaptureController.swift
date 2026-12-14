@@ -44,6 +44,8 @@ final class ScrollCaptureController {
     private var stream: SCStream?
     private var output: ScrollFrameOutput?
     private var stitcher = ScrollStitcher(frameHeight: 1)
+    /// 同一行两帧之间每块亮度允许差多少（截图常有 1～2 级抖动）。
+    static let tolerance = 6
     private var firstFrame: CGImage?
     private var firstIndex = 0
     private var strips: [Int: CGImage] = [:]
@@ -74,7 +76,7 @@ final class ScrollCaptureController {
         self.display = display
         self.rect = frame.sourceRect
         pixelWidth = frame.pixelWidth
-        stitcher = ScrollStitcher(frameHeight: frame.pixelHeight)
+        stitcher = ScrollStitcher(frameHeight: frame.pixelHeight, tolerance: Self.tolerance)
         firstFrame = nil
         strips = [:]
         latestFrame = nil
@@ -157,7 +159,7 @@ final class ScrollCaptureController {
         }
     }
 
-    private func received(rows: [UInt64], buffer: CVPixelBuffer) {
+    private func received(rows: [RowSignature], buffer: CVPixelBuffer) {
         guard state == .capturing else { return }
         if settings.automationEnabled, debugDumped < 16, rows != lastDumpedRows { dumpForDebug(buffer); lastDumpedRows = rows }
         let result = stitcher.add(rows)
@@ -190,7 +192,7 @@ final class ScrollCaptureController {
     }
 
     private var debugDumped = 0
-    private var lastDumpedRows: [UInt64] = []
+    private var lastDumpedRows: [RowSignature] = []
 
     /// 自测用：把前几帧存下来，离线分析为什么对不上（只在打开 debug.automation 时）。
     private func dumpForDebug(_ buffer: CVPixelBuffer) {
@@ -313,9 +315,9 @@ final class ScrollCaptureController {
 final class ScrollFrameOutput: NSObject, SCStreamOutput, @unchecked Sendable {
     let queue = DispatchQueue(label: "io.github.maxiaoyancn.pictor.scroll")
     private let ignoreRight: Int
-    private let handler: @MainActor ([UInt64], CVPixelBuffer) -> Void
+    private let handler: @MainActor ([RowSignature], CVPixelBuffer) -> Void
 
-    init(ignoreRight: Int, handler: @escaping @MainActor ([UInt64], CVPixelBuffer) -> Void) {
+    init(ignoreRight: Int, handler: @escaping @MainActor ([RowSignature], CVPixelBuffer) -> Void) {
         self.ignoreRight = ignoreRight
         self.handler = handler
     }
@@ -325,33 +327,18 @@ final class ScrollFrameOutput: NSObject, SCStreamOutput, @unchecked Sendable {
               let attachments = CMSampleBufferGetSampleAttachmentsArray(sampleBuffer, createIfNecessary: false)
                 as? [[SCStreamFrameInfo: Any]],
               let raw = attachments.first?[.status] as? Int, SCFrameStatus(rawValue: raw) == .complete else { return }
-        let rows = Self.rowFingerprints(buffer, ignoreRight: ignoreRight)
+        let rows = Self.rowSignatures(buffer, ignoreRight: ignoreRight)
         let handler = self.handler
         DispatchQueue.main.async { MainActor.assumeIsolated { handler(rows, buffer) } }
     }
 
-    /// 每行一个指纹（FNV-1a）；整行一个颜色的记 0（没内容，不参与比对）。
-    static func rowFingerprints(_ buffer: CVPixelBuffer, ignoreRight: Int) -> [UInt64] {
+    /// 每行的特征（见 RowSignatures）。
+    static func rowSignatures(_ buffer: CVPixelBuffer, ignoreRight: Int) -> [RowSignature] {
         CVPixelBufferLockBaseAddress(buffer, .readOnly)
         defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly) }
         guard let base = CVPixelBufferGetBaseAddress(buffer) else { return [] }
-        let width = CVPixelBufferGetWidth(buffer), height = CVPixelBufferGetHeight(buffer)
-        let bytesPerRow = CVPixelBufferGetBytesPerRow(buffer)
-        let used = max(1, width - ignoreRight)
-        var result = [UInt64](repeating: 0, count: height)
-        for y in 0..<height {
-            let row = base.advanced(by: y * bytesPerRow).assumingMemoryBound(to: UInt32.self)
-            let first = row[0]
-            var hash: UInt64 = 0xcbf2_9ce4_8422_2325
-            var uniform = true
-            for x in 0..<used {
-                let pixel = row[x] | 0xFF00_0000
-                if pixel != (first | 0xFF00_0000) { uniform = false }
-                hash = (hash ^ UInt64(pixel)) &* 0x0000_0100_0000_01B3
-            }
-            result[y] = uniform ? 0 : (hash == 0 ? 1 : hash)
-        }
-        return result
+        return RowSignatures.make(base: base, width: CVPixelBufferGetWidth(buffer), height: CVPixelBufferGetHeight(buffer),
+                                  bytesPerRow: CVPixelBufferGetBytesPerRow(buffer), ignoreRight: ignoreRight)
     }
 
     /// 把一帧里的几行拷成一张独立的图（不再引用采集用的缓冲）。

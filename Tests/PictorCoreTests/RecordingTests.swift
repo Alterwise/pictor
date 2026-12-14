@@ -196,3 +196,27 @@ struct RecordingFolderTests {
         #expect(RecordingFolder.audio.defaultName(chinese: false) == "Audio")
     }
 }
+
+struct ClickRingTests {
+    @Test func ringGrowsAndFadesOverSixTenthsOfASecond() {
+        // 半径从 0.5 倍长到 1.4 倍（基准 22 点），透明度从 1 降到 0；2 倍屏按像素算。
+        let start = ClickRing.appearance(elapsed: 0, scale: 2)
+        #expect(start?.radius == 22)
+        #expect(start?.alpha == 1)
+        let middle = ClickRing.appearance(elapsed: 0.3, scale: 2)
+        #expect(middle.map { abs($0.radius - 41.8) < 0.001 } == true)
+        #expect(middle.map { abs($0.alpha - 0.5) < 0.001 } == true)
+        #expect(ClickRing.appearance(elapsed: 0.6, scale: 2) == nil)
+        #expect(ClickRing.appearance(elapsed: -0.1, scale: 2) == nil)
+    }
+
+    @Test func clickPositionInsideTheRecordedArea() {
+        // 区域在屏内 (100, 50) 起、宽 400 高 300 点，2 倍屏；屏在全局 (0, 0)、高 956 点。
+        // 鼠标在 AppKit 全局 (150, 856)：屏内左上坐标 (150, 100)，区域里 (50, 50) 点 = (100, 100) 像素。
+        let display = CGRect(x: 0, y: 0, width: 1470, height: 956)
+        let area = CGRect(x: 100, y: 50, width: 400, height: 300)
+        #expect(ClickRing.pixelPoint(appKit: CGPoint(x: 150, y: 856), display: display, area: area, scale: 2) == CGPoint(x: 100, y: 100))
+        // 区域外的点击不画。
+        #expect(ClickRing.pixelPoint(appKit: CGPoint(x: 900, y: 856), display: display, area: area, scale: 2) == nil)
+    }
+}

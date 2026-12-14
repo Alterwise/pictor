@@ -88,6 +88,18 @@ struct ScrollStitcherTests {
         #expect(stitcher.add(blink) == .unchanged)
     }
 
+    @Test func localChangeWithoutScrollingIsNotAMismatch() {
+        // 没滚动，只有顶上 10 行变了（窗口切到前台、标题栏变色）：算没变，不提示「对不上」。
+        let page = FakePage(length: 200, visibleBody: 100)
+        var stitcher = ScrollStitcher(frameHeight: 100)
+        _ = stitcher.add(page.frame(at: 0))
+        var changed = page.frame(at: 0)
+        for i in 0..<10 { changed[i] = UInt64(5000 + i) }
+        #expect(stitcher.add(changed) == .unchanged)
+        // 之后照常滚动、照常拼。
+        #expect(stitcher.add(page.frame(at: 30)) == .appended(rows: 30))
+    }
+
     @Test func sameFrameAddsNothing() {
         let page = FakePage(length: 200, visibleBody: 100)
         var stitcher = ScrollStitcher(frameHeight: 100)
@@ -133,5 +145,68 @@ struct ScrollStitcherTests {
         #expect(stitcher.add(page.frame(at: 30)) == .appended(rows: 30))
         #expect(stitcher.add(page.frame(at: 80)) == .reachedLimit)
         #expect(stitcher.height == 130)
+    }
+}
+
+struct RowSignatureTests {
+    @Test func smallDifferencesStillCountAsTheSameRow() {
+        let row = RowSignature([10, 200, 30])
+        #expect(row.similar(to: RowSignature([12, 198, 31]), tolerance: 4))
+        #expect(!row.similar(to: RowSignature([10, 200, 41]), tolerance: 4))
+        #expect(RowSignature.blank.similar(to: .blank, tolerance: 0))
+        #expect(!RowSignature.blank.similar(to: row, tolerance: 255))
+    }
+}
+
+struct NoisyStitchTests {
+    /// 一张长页面：每行 16 块亮度，伪随机生成、各行不同。
+    private func page(_ length: Int) -> [[UInt8]] {
+        var rows: [[UInt8]] = []
+        for i in 0..<length {
+            var values: [UInt8] = []
+            for k in 0..<16 {
+                // 伪随机：每行每块都不一样，不会隔几行就重复。
+                var x = UInt64(i * 16 + k) &* 0x9E37_79B9_7F4A_7C15
+                x ^= x >> 29
+                values.append(UInt8(x % 200 + 20))
+            }
+            rows.append(values)
+        }
+        return rows
+    }
+
+    @Test func colorJitterDoesNotBreakStitching() {
+        // 每一帧的每块亮度都有 ±2 的抖动（真实截图里常见），容差 4 时照样拼对。
+        let body = page(300)
+        func frame(_ offset: Int, noise: Int) -> [RowSignature] {
+            var rows: [RowSignature] = []
+            for r in 0..<80 {
+                var values: [UInt8] = []
+                for (k, v) in body[offset + r].enumerated() {
+                    let jitter: Int = (r + k + noise) % 5 - 2
+                    values.append(UInt8(Int(v) + jitter))
+                }
+                rows.append(RowSignature(values))
+            }
+            return rows
+        }
+        var stitcher = ScrollStitcher(frameHeight: 80, tolerance: 4)
+        #expect(stitcher.add(frame(0, noise: 0)) == .first)
+        #expect(stitcher.add(frame(0, noise: 1)) == .unchanged)
+        #expect(stitcher.add(frame(30, noise: 2)) == .appended(rows: 30))
+        #expect(stitcher.add(frame(70, noise: 3)) == .appended(rows: 40))
+        #expect(stitcher.height == 150)
+    }
+
+    @Test func repeatingLayoutUsesTheRowsThatDiffer() {
+        // 版式每 8 行重复一次，只有第 3 块（「行号」）每 8 行变一次：位移要认准 24，不能错成 16 或 32。
+        var body: [RowSignature] = []
+        for i in 0..<200 {
+            let line = UInt8(i % 8 * 25), number = UInt8(i / 8 * 13 % 256)
+            body.append(RowSignature([line, 100, number]))
+        }
+        var stitcher = ScrollStitcher(frameHeight: 60, tolerance: 4)
+        _ = stitcher.add(Array(body[0..<60]))
+        #expect(stitcher.add(Array(body[24..<84])) == .appended(rows: 24))
     }
 }
