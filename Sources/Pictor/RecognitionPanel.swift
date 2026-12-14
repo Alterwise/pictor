@@ -70,6 +70,12 @@ final class RecognitionModel {
     var copiedNote: String?
     /// ⌃T 打开时，第一次翻完自动复制译文。
     var copyNextTranslation: Bool
+    /// 语言包和翻译走到哪一步（面板里的下载提示看它）。
+    var pack: LanguagePackProgress?
+    /// 查语言包装没装好。截图渲染时换成假的，不碰系统语言包。
+    @ObservationIgnored var packChecker: (TranslationPair) async -> Bool = RecognitionModel.isInstalled
+    @ObservationIgnored private var pair: TranslationPair?
+    @ObservationIgnored private var pollTask: Task<Void, Never>?
 
     init(text: String, translateNow: Bool, targetOverride: String?) {
         self.text = text
@@ -95,14 +101,69 @@ final class RecognitionModel {
         }
         error = nil
         translating = true
+        pollTask?.cancel()
+        self.pair = pair
         let config = TranslationSession.Configuration(source: Locale.Language(identifier: pair.source),
                                                       target: Locale.Language(identifier: pair.target))
-        if configuration == config {
-            configuration?.invalidate()
-        } else {
-            configuration = config
+        Task { [weak self] in
+            guard let self else { return }
+            // 先查语言包：没装的话面板里说明要下载、点哪个按钮，并开始计时。
+            let installed = await self.packChecker(pair)
+            self.pack = LanguagePackProgress(installed: installed, now: Self.now)
+            if !installed { self.pollUntilInstalled(pair) }
+            // 交给系统翻译；语言包没装时系统会弹下载窗口。
+            if self.configuration == config {
+                self.configuration?.invalidate()
+            } else {
+                self.configuration = config
+            }
         }
     }
+
+    /// 系统不给下载进度，每秒查一次装没装好，装好后提示改成「已装好，正在翻译」。
+    private func pollUntilInstalled(_ pair: TranslationPair) {
+        pollTask?.cancel()
+        pollTask = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(1))
+                guard let self, !Task.isCancelled else { return }
+                let installed = await self.packChecker(pair)
+                self.pack?.update(installed: installed, now: Self.now)
+                guard case .downloading = self.pack?.stage else { return }
+            }
+        }
+    }
+
+    func translationSucceeded(_ result: String) {
+        pollTask?.cancel()
+        pack?.finish()
+        translated = result
+        translating = false
+        if copyNextTranslation {
+            copyNextTranslation = false
+            Self.copy(result)
+            copiedNote = L10n.text("recognition.copiedTranslation")
+        }
+    }
+
+    func translationFailed(_ failure: Error) async {
+        pollTask?.cancel()
+        let installed: Bool
+        if let pair { installed = await packChecker(pair) } else { installed = true }
+        pack?.fail(installed: installed)
+        translating = false
+        error = installed
+            ? L10n.format("recognition.translateFailed", failure.localizedDescription)
+            : L10n.text("recognition.packNotDownloaded")
+    }
+
+    static func isInstalled(_ pair: TranslationPair) async -> Bool {
+        let status = await LanguageAvailability().status(from: Locale.Language(identifier: pair.source),
+                                                         to: Locale.Language(identifier: pair.target))
+        return status == .installed
+    }
+
+    private static var now: Double { Date().timeIntervalSinceReferenceDate }
 
     static func copy(_ string: String) {
         NSPasteboard.general.clearContents()
@@ -157,9 +218,15 @@ struct RecognitionView: View {
             if model.translating || !model.translated.isEmpty || model.error != nil {
                 Divider()
                 if model.translating {
-                    HStack(spacing: 8) {
-                        ProgressView().controlSize(.small)
-                        Text(L10n.text("recognition.translating")).foregroundStyle(.secondary)
+                    if case .downloading(let seconds) = model.pack?.stage {
+                        LanguagePackNotice(seconds: seconds)
+                    } else {
+                        HStack(spacing: 8) {
+                            ProgressView().controlSize(.small)
+                            Text(L10n.text(model.pack?.stage == .installedTranslating
+                                           ? "recognition.packInstalledTranslating" : "recognition.translating"))
+                                .foregroundStyle(.secondary)
+                        }
                     }
                 } else if let error = model.error {
                     Text(error).foregroundStyle(.red).font(.callout)
@@ -187,17 +254,34 @@ struct RecognitionView: View {
         .translationTask(model.configuration) { session in
             do {
                 let response = try await session.translate(model.text)
-                model.translated = response.targetText
-                model.translating = false
-                if model.copyNextTranslation {
-                    model.copyNextTranslation = false
-                    RecognitionModel.copy(response.targetText)
-                    model.copiedNote = L10n.text("recognition.copiedTranslation")
-                }
+                model.translationSucceeded(response.targetText)
             } catch {
-                model.translating = false
-                model.error = L10n.format("recognition.translateFailed", error.localizedDescription)
+                await model.translationFailed(error)
             }
         }
+    }
+}
+
+/// 第一次翻译、语言包还没装时的提示：要下载什么、大约多久、在系统窗口里点哪个按钮，以及已用秒数。
+struct LanguagePackNotice: View {
+    let seconds: Int
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Label(L10n.text("recognition.packTitle"), systemImage: "arrow.down.circle")
+                .font(.headline)
+            Text(L10n.text("recognition.packBody"))
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 8) {
+                ProgressView().controlSize(.small)
+                Text(L10n.format("recognition.packDownloading", seconds))
+                    .monospacedDigit()
+            }
+        }
+        .padding(10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 8).fill(Color.accentColor.opacity(0.08)))
     }
 }

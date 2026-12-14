@@ -118,6 +118,7 @@ enum DebugAutomation {
             status["panelVisible"] = coordinator.recognitionPanel.isVisible
             status["recognizedText"] = model.text
             status["translated"] = model.translated
+            if let stage = model.pack?.stage { status["packStage"] = String(describing: stage) }
             status["translating"] = model.translating
             if let error = model.error { status["translationError"] = error }
         }

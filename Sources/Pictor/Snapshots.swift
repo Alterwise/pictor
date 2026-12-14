@@ -34,7 +34,39 @@ enum Snapshots {
         write(toolbarShot(tool: .rectangle, settings: settings), "toolbar-rectangle-\(language)", directory)
         write(toolbarShot(tool: .mosaic, settings: settings), "toolbar-mosaic-\(language)", directory)
         write(annotationSample(), "annotations-sample", directory)
+        for (name, shot) in recognitionShots() { write(shot, "recognition-\(name)-\(language)", directory) }
         defaults.removePersistentDomain(forName: suiteName)
+    }
+
+    /// 识别面板里语言包提示的几种状态。用假的进度，不调系统翻译、不碰剪贴板和语言包。
+    private static func recognitionShots() -> [(String, Data?)] {
+        var downloading = LanguagePackProgress(installed: false, now: 0)
+        downloading.update(installed: false, now: 23)
+        var installed = LanguagePackProgress(installed: false, now: 0)
+        installed.update(installed: true, now: 77)
+        var cancelled = LanguagePackProgress(installed: false, now: 0)
+        cancelled.fail(installed: false)
+        let states: [(String, LanguagePackProgress, Bool, String?)] = [
+            ("pack-downloading", downloading, true, nil),
+            ("pack-installed", installed, true, nil),
+            ("pack-not-downloaded", cancelled, false, L10n.text("recognition.packNotDownloaded")),
+        ]
+        return states.map { name, progress, translating, error in
+            // 用空文字建模型，免得初始化时把文字复制到剪贴板；建好再填。
+            let model = RecognitionModel(text: "", translateNow: false, targetOverride: nil)
+            model.text = "日常文字：截图工具测试"
+            model.pack = progress
+            model.translating = translating
+            model.error = error
+            let host = NSHostingView(rootView: RecognitionView(model: model, onClose: {}))
+            let window = ScreenshotWindow(contentRect: NSRect(x: 0, y: 0, width: 440, height: 440),
+                                          styleMask: [.titled, .closable], backing: .buffered, defer: false)
+            window.appearance = NSAppearance(named: .aqua)
+            window.title = L10n.text("recognition.titleTranslate")
+            window.contentView = host
+            window.setContentSize(NSSize(width: 440, height: 440))
+            return (name, WindowCapture.png(of: window))
+        }
     }
 
     private static func onboardingShot(_ view: OnboardingView) -> Data? {

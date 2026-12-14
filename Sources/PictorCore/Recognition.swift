@@ -119,6 +119,47 @@ public enum TranslationDirection {
     }
 }
 
+/// 翻译时语言包处在哪一步，决定识别面板里显示哪条提示。
+/// 系统不给下载百分比，只能轮询「装没装好」，所以下载中只显示已用秒数。时间用秒，方便测试。
+public struct LanguagePackProgress: Equatable, Sendable {
+    public enum Stage: Equatable, Sendable {
+        /// 语言包已装好，直接翻译。
+        case translating
+        /// 语言包没装：系统弹出下载窗口，等它下载，seconds 是已用秒数。
+        case downloading(seconds: Int)
+        /// 下载装好了，正在翻译。
+        case installedTranslating
+        case finished
+        /// 翻译没成，语言包也还没装（多半是下载窗口点了取消）。
+        case notDownloaded
+        /// 语言包装好了，翻译本身失败。
+        case failed
+    }
+
+    public private(set) var stage: Stage
+    private let startedAt: Double
+
+    public init(installed: Bool, now: Double) {
+        startedAt = now
+        stage = installed ? .translating : .downloading(seconds: 0)
+    }
+
+    /// 轮询时调用：installed 是这次查到的语言包状态。
+    public mutating func update(installed: Bool, now: Double) {
+        guard case .downloading = stage else { return }
+        stage = installed ? .installedTranslating : .downloading(seconds: max(0, Int(now - startedAt)))
+    }
+
+    public mutating func finish() {
+        stage = .finished
+    }
+
+    /// 翻译失败时调用：installed 是失败后再查一次的语言包状态。
+    public mutating func fail(installed: Bool) {
+        stage = installed ? .failed : .notDownloaded
+    }
+}
+
 /// 8 位一个通道的颜色。
 public struct RGB8: Equatable, Sendable {
     public var r: Int, g: Int, b: Int

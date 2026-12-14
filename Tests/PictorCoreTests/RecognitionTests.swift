@@ -222,3 +222,55 @@ struct HistoryIndexTests {
         #expect(try JSONDecoder().decode(HistoryIndex.self, from: data) == index)
     }
 }
+
+struct LanguagePackProgressTests {
+    @Test func installedPacksTranslateRightAway() {
+        var progress = LanguagePackProgress(installed: true, now: 100)
+        #expect(progress.stage == .translating)
+        progress.update(installed: true, now: 105)
+        #expect(progress.stage == .translating)
+        progress.finish()
+        #expect(progress.stage == .finished)
+    }
+
+    @Test func missingPacksCountSecondsUntilInstalled() {
+        var progress = LanguagePackProgress(installed: false, now: 100)
+        #expect(progress.stage == .downloading(seconds: 0))
+        progress.update(installed: false, now: 112.7)
+        #expect(progress.stage == .downloading(seconds: 12))
+        progress.update(installed: false, now: 177)
+        #expect(progress.stage == .downloading(seconds: 77))
+        progress.update(installed: true, now: 178)
+        #expect(progress.stage == .installedTranslating)
+        progress.update(installed: true, now: 179)
+        #expect(progress.stage == .installedTranslating)
+        progress.finish()
+        #expect(progress.stage == .finished)
+    }
+
+    @Test func translationCanFinishBeforeThePollNotices() {
+        var progress = LanguagePackProgress(installed: false, now: 0)
+        progress.finish()
+        #expect(progress.stage == .finished)
+        progress.update(installed: true, now: 3)
+        #expect(progress.stage == .finished)
+    }
+
+    @Test func cancelledDownloadIsToldApartFromOtherFailures() {
+        var cancelled = LanguagePackProgress(installed: false, now: 0)
+        cancelled.fail(installed: false)
+        #expect(cancelled.stage == .notDownloaded)
+
+        var failed = LanguagePackProgress(installed: true, now: 0)
+        failed.fail(installed: true)
+        #expect(failed.stage == .failed)
+        failed.update(installed: true, now: 9)
+        #expect(failed.stage == .failed)
+    }
+
+    @Test func clockGoingBackwardsNeverShowsNegativeSeconds() {
+        var progress = LanguagePackProgress(installed: false, now: 50)
+        progress.update(installed: false, now: 40)
+        #expect(progress.stage == .downloading(seconds: 0))
+    }
+}

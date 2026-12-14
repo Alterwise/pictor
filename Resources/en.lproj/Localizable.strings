@@ -209,6 +209,11 @@
 "recognition.translating" = "Translating…";
 "recognition.translateFailed" = "Translation failed: %@";
 "recognition.onlyChineseEnglish" = "Only Chinese ↔ English translation is supported, and this text is neither.";
+"recognition.packTitle" = "First translation: download the language packs";
+"recognition.packBody" = "macOS needs the Chinese and English language packs, about 1–2 minutes depending on your connection. Click Download in the system window that appears; translation starts when it’s done.";
+"recognition.packDownloading" = "Downloading language packs… %d s";
+"recognition.packInstalledTranslating" = "Installed, translating…";
+"recognition.packNotDownloaded" = "The language packs weren’t downloaded, so nothing was translated. Click Translate to bring up the download window again.";
 "recognition.copyTranslation" = "Copy Translation";
 "toolbar.recognize" = "Recognize Text";
 "toolbar.redact" = "Auto Redact";

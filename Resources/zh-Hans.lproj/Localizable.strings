@@ -209,6 +209,11 @@
 "recognition.translating" = "正在翻译…";
 "recognition.translateFailed" = "翻译失败：%@";
 "recognition.onlyChineseEnglish" = "只支持中文和英文互译，这段文字不是中文或英文。";
+"recognition.packTitle" = "第一次翻译要先下载语言包";
+"recognition.packBody" = "需要下载中文和英文两个语言包，大约 1～2 分钟，看网速。请在弹出的系统窗口里点「下载」（英文界面是 Download），下载完会自动翻译。";
+"recognition.packDownloading" = "正在下载语言包… 已用 %d 秒";
+"recognition.packInstalledTranslating" = "已装好，正在翻译…";
+"recognition.packNotDownloaded" = "语言包没有下载，这次没翻译。再点「翻译」会重新弹出下载窗口。";
 "recognition.copyTranslation" = "复制译文";
 "toolbar.recognize" = "识别文字";
 "toolbar.redact" = "自动打码";
