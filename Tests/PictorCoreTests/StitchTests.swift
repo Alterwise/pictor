@@ -286,3 +286,61 @@ struct FooterCornerTests {
         #expect(stitcher.footer == 10)
     }
 }
+
+/// 鼠标移进选区后，网页把鼠标下那条消息整块垫上浅灰底（悬停高亮）：第一帧是白底，后面每行都整体暗了几级。
+/// 从截图工具条转长截图时第一帧鼠标还在工具条上，最容易碰到。
+struct HoverHighlightTests {
+    /// 每行 32 块；块里文字占的比例不同，底色变暗时块越「空」暗得越多。
+    static func page(_ count: Int) -> [[UInt8]] {
+        (0..<count).map { i in
+            (0..<32).map { k in
+                var x = UInt64(i * 32 + k + 1) &* 0x9E37_79B9_7F4A_7C15
+                x ^= x >> 31
+                return UInt8(150 + x % 100)
+            }
+        }
+    }
+
+    /// 底色暗 shade 级：纯底色的块暗 shade，文字多的块暗得少一些。
+    static func tinted(_ row: [UInt8], by shade: Int) -> RowSignature {
+        RowSignature(row.map { v in UInt8(max(0, Int(v) - shade * (Int(v) - 100) / 155)) })
+    }
+
+    @Test func pageTurningGreyAfterTheFirstFrameStillStitches() {
+        let page = Self.page(400)
+        func frame(_ offset: Int, shade: Int) -> [RowSignature] {
+            page[offset..<(offset + 80)].map { shade == 0 ? RowSignature($0) : Self.tinted($0, by: shade) }
+        }
+        var stitcher = ScrollStitcher(frameHeight: 80, tolerance: 6)
+        #expect(stitcher.add(frame(0, shade: 0)) == .first)
+        // 鼠标移进来、还没滚：只是变灰，算没变
+        #expect(stitcher.add(frame(0, shade: 12)) == .unchanged)
+        #expect(stitcher.add(frame(20, shade: 12)) == .appended(rows: 20))
+        #expect(stitcher.add(frame(50, shade: 12)) == .appended(rows: 30))
+        #expect(stitcher.height == 130)
+    }
+
+    @Test func scrollingWhileTheHighlightAppearsStillStitches() {
+        let page = Self.page(400)
+        var stitcher = ScrollStitcher(frameHeight: 80, tolerance: 6)
+        _ = stitcher.add(page[0..<80].map { RowSignature($0) })
+        #expect(stitcher.add(page[25..<105].map { Self.tinted($0, by: 10) }) == .appended(rows: 25))
+    }
+
+    @Test func rowsShiftedTogetherAreStillTheSameRow() {
+        let a = RowSignature([200, 180, 160, 220])
+        #expect(a.similar(to: RowSignature([190, 171, 151, 210]), tolerance: 6))
+        // 整体偏得太多（不是同一行，比如换了颜色的栏）
+        #expect(!a.similar(to: RowSignature([150, 130, 110, 170]), tolerance: 6))
+        // 各块差得不一样：不是同一行
+        #expect(!a.similar(to: RowSignature([200, 160, 160, 240]), tolerance: 6))
+    }
+
+    @Test func aDifferentPageIsStillAMismatch() {
+        let page = Self.page(400)
+        let other = Self.page(800).suffix(400).map { $0 }
+        var stitcher = ScrollStitcher(frameHeight: 80, tolerance: 6)
+        _ = stitcher.add(page[0..<80].map { RowSignature($0) })
+        #expect(stitcher.add(other[0..<80].map { Self.tinted($0, by: 10) }) == .mismatch)
+    }
+}

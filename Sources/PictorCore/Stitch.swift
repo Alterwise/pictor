@@ -28,20 +28,34 @@ public struct RowSignature: Equatable, Sendable {
         values = fingerprint == 0 ? [] : withUnsafeBytes(of: fingerprint.bigEndian) { Array($0) }
     }
 
-    /// 两行是不是基本一样：都是纯色行，或者至少九成的块差不超过 tolerance（认底栏用：底栏两端的圆角会露出在动的桌面）。
+    /// 整行一起变亮、变暗最多这么多级也算同一行（网页把鼠标下的消息垫上浅灰底、选中时整行变色，都是整行一起变）。
+    public static let maxRowShift = 24
+
+    /// 两行是不是基本一样：都是纯色行，或者至少九成的块（扣掉整行一起变的那部分）差不超过 tolerance
+    /// （认底栏用：底栏两端的圆角会露出在动的桌面）。
     public func mostlySimilar(to other: RowSignature, tolerance: Int) -> Bool {
         if isBlank || other.isBlank { return isBlank == other.isBlank }
         guard values.count == other.values.count else { return false }
-        var close = 0
-        for index in values.indices where abs(Int(values[index]) - Int(other.values[index])) <= tolerance { close += 1 }
+        let diffs = values.indices.map { Int(values[$0]) - Int(other.values[$0]) }.sorted()
+        let shift = diffs[diffs.count / 2]
+        guard abs(shift) <= Self.maxRowShift else { return false }
+        let close = diffs.filter { abs($0 - shift) <= tolerance }.count
         return close * 10 >= values.count * 9
     }
 
-    /// 两行是不是同一行：都是纯色行，或者每块都差不超过 tolerance。
+    /// 两行是不是同一行：都是纯色行，或者扣掉整行一起变亮变暗的部分（最多 maxRowShift 级）后，每块都差不超过 tolerance。
+    /// 也就是各块的差值起伏不超过 2 × tolerance。整行偏移为 0 时和「每块都差不超过 tolerance」一样。
     public func similar(to other: RowSignature, tolerance: Int) -> Bool {
         guard values.count == other.values.count else { return false }
-        for index in values.indices where abs(Int(values[index]) - Int(other.values[index])) > tolerance { return false }
-        return true
+        guard !values.isEmpty else { return true }
+        var low = Int.max, high = Int.min
+        for index in values.indices {
+            let diff = Int(values[index]) - Int(other.values[index])
+            if diff < low { low = diff }
+            if diff > high { high = diff }
+            if high - low > 2 * tolerance { return false }
+        }
+        return max(abs(low), abs(high)) <= tolerance + Self.maxRowShift
     }
 }
 
