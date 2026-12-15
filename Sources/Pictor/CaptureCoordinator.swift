@@ -117,11 +117,14 @@ final class CaptureCoordinator {
 
     private func present(_ session: CaptureSession, overwrite: URL? = nil) {
         self.session = session
+        // 长截图进行中又开了截图：遮罩会被录进长截图，开着时让长截图暂停收帧。
+        scroll.pauseIntake()
         session.onRecordTarget = { [weak self] target in self?.recording.begin(target) }
         session.onScrollTarget = { [weak self] display, rect in self?.scroll.begin(display: display, rect: rect) }
         session.onComplete = { [weak self] result in
             guard let self else { return }
             self.session = nil
+            scroll.resumeIntake()
             onBusyChanged?(false)
             if let result { handle(result, overwrite: overwrite) }
             if settings.automationEnabled { DebugAutomation.writeStatus(coordinator: self) }

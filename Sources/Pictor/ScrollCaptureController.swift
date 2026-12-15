@@ -54,6 +54,8 @@ final class ScrollCaptureController {
     /// 第几次长截图：上一次约好的预览刷新到点时，已经换成新的一次就不刷。
     private var session = 0
     private var appendCount = 0
+    /// Pictor 又开了截图遮罩时不收帧（见 FrameGate）。
+    private var gate = FrameGate(grace: 0.3)
     /// 拼好了：长图和每点几像素（交给标注工具条）。
     var onFinished: ((CGImage, CGFloat) -> Void)?
 
@@ -81,6 +83,7 @@ final class ScrollCaptureController {
         pieces = ScrollPieces(width: frame.pixelWidth)
         appendCount = 0
         previewThrottle.reset()
+        gate.reset()
         session += 1
         debugDumped = 0
         lastDumpedRows = []
@@ -148,8 +151,8 @@ final class ScrollCaptureController {
             config.queueDepth = 4
             // 右边一条滚动条会跟着动（浮动滚动条展开时连边距有 20 点左右），不参与比对。
             let ignore = Int((24 * display.scale).rounded())
-            let output = ScrollFrameOutput(ignoreRight: ignore) { [weak self] rows, buffer in
-                self?.received(rows: rows, buffer: buffer)
+            let output = ScrollFrameOutput(ignoreRight: ignore) { [weak self] rows, buffer, time in
+                self?.received(rows: rows, buffer: buffer, time: time)
             }
             let stream = SCStream(filter: filter, configuration: config, delegate: nil)
             try stream.addStreamOutput(output, type: .screen, sampleHandlerQueue: output.queue)
@@ -163,8 +166,18 @@ final class ScrollCaptureController {
         }
     }
 
-    private func received(rows: [RowSignature], buffer: CVPixelBuffer) {
+    /// 长截图进行中又开了区域截图（遮罩会被录进来）：遮罩开着时暂停收帧，关掉后恢复。
+    func pauseIntake() {
         guard state == .capturing else { return }
+        gate.pause(at: ScreenRecorder.hostNow)
+    }
+
+    func resumeIntake() {
+        gate.resume(at: ScreenRecorder.hostNow)
+    }
+
+    private func received(rows: [RowSignature], buffer: CVPixelBuffer, time: Double) {
+        guard state == .capturing, gate.accepts(frameAt: time) else { return }
         if settings.automationEnabled, debugDumped < 16, rows != lastDumpedRows { dumpForDebug(buffer); lastDumpedRows = rows }
         let previousReference = stitcher.referenceIndex
         let result = stitcher.add(rows)
@@ -307,9 +320,10 @@ final class ScrollCaptureController {
 final class ScrollFrameOutput: NSObject, SCStreamOutput, @unchecked Sendable {
     let queue = DispatchQueue(label: "io.github.maxiaoyancn.pictor.scroll")
     private let ignoreRight: Int
-    private let handler: @MainActor ([RowSignature], CVPixelBuffer) -> Void
+    private let handler: @MainActor ([RowSignature], CVPixelBuffer, Double) -> Void
 
-    init(ignoreRight: Int, handler: @escaping @MainActor ([RowSignature], CVPixelBuffer) -> Void) {
+    /// handler 收到：行特征、像素、这一帧的拍摄时间（主机时钟，秒）。
+    init(ignoreRight: Int, handler: @escaping @MainActor ([RowSignature], CVPixelBuffer, Double) -> Void) {
         self.ignoreRight = ignoreRight
         self.handler = handler
     }
@@ -320,8 +334,9 @@ final class ScrollFrameOutput: NSObject, SCStreamOutput, @unchecked Sendable {
                 as? [[SCStreamFrameInfo: Any]],
               let raw = attachments.first?[.status] as? Int, SCFrameStatus(rawValue: raw) == .complete else { return }
         let rows = Self.rowSignatures(buffer, ignoreRight: ignoreRight)
+        let time = sampleBuffer.presentationTimeStamp.seconds
         let handler = self.handler
-        DispatchQueue.main.async { MainActor.assumeIsolated { handler(rows, buffer) } }
+        DispatchQueue.main.async { MainActor.assumeIsolated { handler(rows, buffer, time) } }
     }
 
     /// 每行的特征（见 RowSignatures）。

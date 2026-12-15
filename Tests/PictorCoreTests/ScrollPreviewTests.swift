@@ -207,3 +207,65 @@ struct RefreshThrottleTests {
         #expect(throttle.request(at: 5.15) == .now)
     }
 }
+
+/// 长截图进行中又开了区域截图：遮罩（压暗）会被录进来。遮罩开着时、刚关后遮罩还在淡出时拍的帧都不要。
+struct FrameGateTests {
+    @Test func framesTakenWhileTheOverlayIsUpAreDropped() {
+        var gate = FrameGate(grace: 0.3)
+        #expect(gate.accepts(frameAt: 1.0))
+        gate.pause(at: 2.0)
+        #expect(gate.isPaused)
+        // 暂停前拍的、暂停后才送到的帧照收
+        #expect(gate.accepts(frameAt: 1.9))
+        #expect(!gate.accepts(frameAt: 2.1))
+        gate.resume(at: 5.0)
+        #expect(!gate.isPaused)
+        // 暂停期间拍的、恢复后才送到的帧不要；恢复后 0.3 秒内（遮罩在淡出）也不要
+        #expect(!gate.accepts(frameAt: 4.9))
+        #expect(!gate.accepts(frameAt: 5.2))
+        #expect(gate.accepts(frameAt: 5.31))
+        #expect(gate.accepts(frameAt: 1.9))
+    }
+
+    @Test func aNewCaptureStartsOpen() {
+        var gate = FrameGate(grace: 0.3)
+        gate.pause(at: 2)
+        gate.reset()
+        #expect(!gate.isPaused)
+        #expect(gate.accepts(frameAt: 2.5))
+    }
+
+    @Test func dimmedFramesOfADarkPageWouldOtherwiseLookUnchanged() {
+        // 深色页面压暗 38% 后每行只暗十几级，在「整行一起变暗」的容许范围里，会被当成「没变」拿去当基准，
+        // 长图里就会混进压暗的画面，所以必须在送进拼接器之前挡掉。
+        let page: [[UInt8]] = (0..<200).map { i in
+            (0..<32).map { k in
+                var x = UInt64(i * 32 + k + 1) &* 0x9E37_79B9_7F4A_7C15
+                x ^= x >> 31
+                return UInt8(20 + x % 30)
+            }
+        }
+        func frame(_ offset: Int, dim: Bool) -> [RowSignature] {
+            page[offset..<(offset + 60)].map { RowSignature(dim ? $0.map { UInt8(Double($0) * 0.62) } : $0) }
+        }
+        var stitcher = ScrollStitcher(frameHeight: 60, tolerance: 6)
+        var gate = FrameGate(grace: 0.3)
+        var results: [ScrollStitcher.Result] = []
+        let frames: [(time: Double, rows: [RowSignature])] = [
+            (0.0, frame(0, dim: false)), (1.0, frame(0, dim: true)), (1.1, frame(0, dim: true)), (2.5, frame(15, dim: false)),
+        ]
+        gate.pause(at: 0.9)
+        gate.resume(at: 2.0)
+        var used: [Double] = []
+        for (time, rows) in frames where gate.accepts(frameAt: time) {
+            used.append(time)
+            results.append(stitcher.add(rows))
+        }
+        #expect(used == [0.0, 2.5])
+        #expect(results == [.first, .appended(rows: 15)])
+        // 对照：不挡的话压暗的帧被当成「没变」
+        var unguarded = ScrollStitcher(frameHeight: 60, tolerance: 6)
+        _ = unguarded.add(frame(0, dim: false))
+        #expect(unguarded.add(frame(0, dim: true)) == .unchanged)
+    }
+}

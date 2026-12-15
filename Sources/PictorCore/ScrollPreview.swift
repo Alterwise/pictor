@@ -178,3 +178,41 @@ public struct RefreshThrottle: Sendable {
         last = -.infinity
     }
 }
+
+/// 长截图取帧的闸门。长截图开始时排除的是当时已有的 Pictor 窗口，之后再开区域截图，遮罩（压暗全屏）会被录进来。
+/// 遮罩开着时暂停；按帧的拍摄时间判断：暂停期间拍的、恢复后 grace 秒内拍的（遮罩还在淡出）都不要，
+/// 暂停之前拍好、之后才送到的照收。遮罩开着时用户滚不了下面的页面，跳过这些帧不会漏内容。
+public struct FrameGate: Sendable {
+    public let grace: Double
+    private var pausedAt: Double?
+    private var lastPause = -Double.infinity
+    private var lastResume = -Double.infinity
+
+    public init(grace: Double = 0.3) {
+        self.grace = grace
+    }
+
+    public var isPaused: Bool { pausedAt != nil }
+
+    public mutating func pause(at time: Double) {
+        guard pausedAt == nil else { return }
+        pausedAt = time
+    }
+
+    public mutating func resume(at time: Double) {
+        guard let pausedAt else { return }
+        lastPause = pausedAt
+        lastResume = time
+        self.pausedAt = nil
+    }
+
+    public mutating func reset() {
+        self = FrameGate(grace: grace)
+    }
+
+    /// 这个时间拍的帧要不要。
+    public func accepts(frameAt time: Double) -> Bool {
+        if let pausedAt { return time < pausedAt }
+        return time < lastPause || time >= lastResume + grace
+    }
+}
