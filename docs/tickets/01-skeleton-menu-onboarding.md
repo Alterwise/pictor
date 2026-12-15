@@ -13,4 +13,4 @@
 - [ ] 菜单栏出现模板图标，浅色深色都清楚；菜单分组用 sectionHeader、菜单项带 SF Symbols
 - [ ] 没权限时启动弹欢迎页；授权后欢迎页变「已就绪」，需要重开时有「重新打开 Pictor」按钮
 - [ ] pre-push 钩子拦得住本机路径、邮箱、手机号、二维码图片；本机 git 配置放行的联系方式和二维码文件能通过
-- [ ] 私有仓库 maxiaoyancn/pictor 建好并推送
+- [ ] 私有仓库建好并推送（当时建在 maxiaoyancn/pictor，2026-12-15 转到 YourAnotherChoice/pictor）
