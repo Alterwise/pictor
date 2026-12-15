@@ -58,6 +58,7 @@ Rectangle (R), Ellipse (O), Arrow (A), Line (L), Pen (P), Highlighter (H), Text 
 
 - The letter switches to that tool (not while you’re typing text).
 - Each tool remembers its color and width or font size. Rectangles and ellipses can be filled. Pixelate and blur work as a box or a brush.
+- Arrows taper from a thin tail to a bold head, with five widths that scale the whole arrow (head, thickest and thinnest parts together). Very short arrows shrink as a whole.
 - Counters number themselves; delete one and the rest renumber.
 - Click an annotation to select it, drag to move, drag a handle to resize, press Delete to remove it, double-click text to edit it.
 - Hold ⇧ for squares and circles, or to snap lines and arrows to 45°.
