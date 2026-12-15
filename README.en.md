@@ -135,9 +135,16 @@ Note: Pictor takes these ⌃ keys system-wide, so the matching editing keys in T
 
 Requires macOS 15 or later. Works on Apple silicon and Intel (Intel hasn’t been tested on real hardware).
 
-Download: get `Pictor-<version>.zip` from [Releases](../../releases) (a SHA-256 checksum is attached), unzip it and move Pictor.app to Applications. If macOS blocks it the first time, click “Open Anyway” in System Settings › Privacy & Security, or run `xattr -dr com.apple.quarantine /Applications/Pictor.app`.
+1. Download `Pictor-<version>.zip` from [Releases](https://github.com/YourAnotherChoice/pictor/releases/latest), unzip it and move `Pictor.app` to Applications. The `.sha256` file next to it lets you check the download: `shasum -a 256 -c Pictor-<version>.zip.sha256`.
+2. macOS blocks it the first time, because the app isn't notarized by Apple (the author has no paid developer account). Click “Open Anyway” near the bottom of System Settings › Privacy & Security, or run this in Terminal:
+   ```bash
+   xattr -dr com.apple.quarantine /Applications/Pictor.app
+   ```
+3. On your first capture, follow the welcome window and turn on Pictor under Privacy & Security › Screen & System Audio Recording (other permissions are listed under Permission below).
 
-Build and install locally (needs Xcode):
+**Updating**: quit Pictor, replace it in Applications with the new version and open it. No new permission is needed.
+
+You can also build and install locally (needs Xcode):
 
 ```bash
 ./scripts/install.sh

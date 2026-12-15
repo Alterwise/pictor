@@ -135,9 +135,16 @@ Pictor 是自己做的原创工具，功能参照常见的 macOS 截图工具。
 
 需要 macOS 15 或更新版本，Apple 芯片和 Intel 芯片都能用（Intel 上没有真机测过）。
 
-下载安装：在 [Releases](../../releases) 下载 `Pictor-<版本>.zip`（附 SHA-256 校验和），解压后把 Pictor.app 拖进「应用程序」。第一次打开如果被系统拦住，到「系统设置 → 隐私与安全」点「仍要打开」，或者运行 `xattr -dr com.apple.quarantine /Applications/Pictor.app`。
+1. 到 [Releases](https://github.com/YourAnotherChoice/pictor/releases/latest) 下载 `Pictor-<版本>.zip`，解压后把 `Pictor.app` 拖进「应用程序」。旁边的 `.sha256` 文件可以用来核对：`shasum -a 256 -c Pictor-<版本>.zip.sha256`。
+2. 第一次打开会被系统拦住，因为这个包没有经过 Apple 公证（作者没有付费开发者账号）。到「系统设置 › 隐私与安全」页面下方点「仍要打开」；或者在终端运行：
+   ```bash
+   xattr -dr com.apple.quarantine /Applications/Pictor.app
+   ```
+3. 第一次截图时按欢迎页的提示，到「隐私与安全 › 录屏与系统录音」打开 Pictor（其他权限见下面「授权」）。
 
-本机编译安装（需要装好 Xcode）：
+**更新**：退出 Pictor，用新版替换「应用程序」里的旧版再打开，不用重新授权。
+
+也可以本机编译安装（需要装好 Xcode）：
 
 ```bash
 ./scripts/install.sh
