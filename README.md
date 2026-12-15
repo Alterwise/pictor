@@ -1,25 +1,35 @@
-<p align="center"><img src="docs/images/icon.png" width="128" alt="Pictor 图标"></p>
+<p align="center">
+  <img src="docs/images/icon.png" width="128" height="128" alt="Pictor 图标">
+</p>
 
 <h1 align="center">Pictor</h1>
 
 <p align="center">常驻菜单栏的 macOS 截图工具：截图、原地标注、贴图，一个快捷键搞定。</p>
 
-<p align="center">中文 · <a href="README.en.md">English</a></p>
+<p align="center">
+  <a href="https://github.com/YourAnotherChoice/pictor/releases/latest"><b>下载最新版 ›</b></a>
+  &nbsp;&nbsp;&nbsp;&nbsp;
+  <a href="#安装">安装说明 ›</a>
+  &nbsp;&nbsp;&nbsp;&nbsp;
+  <a href="README.en.md">English ›</a>
+</p>
 
----
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/hero-dark.png">
+    <img src="docs/images/hero-light.png" width="100%" alt="框选了窗口里的一块，原地画了方框、箭头、序号和高亮，下面是截图工具条">
+  </picture>
+</p>
 
-Pictor 是自己做的原创工具，功能参照常见的 macOS 截图工具。名字、图标、界面全部自己做，只用 Apple 自带的框架（ScreenCaptureKit、Vision、AppKit、SwiftUI 等），没有第三方依赖。界面中英双语，跟随系统语言，也能在设置里切换。
+<p align="center">
+  <sub>免费开源 · 约 3 MB · 不联网，不收集数据 · Apple 芯片和 Intel 芯片 · macOS 15 或更新</sub>
+</p>
+
+<br>
 
 ## 功能
 
-功能分四期做，四期都已写完并做过真机自测。
-
-| 期 | 功能 | 状态 |
-|---|---|---|
-| 1 | 区域、窗口、整屏截图；上次区域、预设尺寸、快速截图；原地标注（14 种工具）；贴图；角落缩略图 | 已完成 |
-| 2 | 识别文字、中英互译、二维码、一键自动打码；取色、延时截图；截图历史和文字搜索 | 已完成 |
-| 3 | 录屏（MP4 / GIF、系统声音和麦克风）、点击高亮、显示按键、剪头尾；录音；屏幕标注 | 已完成 |
-| 4 | 滚动长截图；美化；带壳截图；截图对比和测量 | 已完成 |
+只用 Apple 自带的框架（ScreenCaptureKit、Vision、AppKit、SwiftUI 等），没有第三方依赖。界面中英双语，跟随系统语言，也能在设置里切换。
 
 ### 截图
 
@@ -33,6 +43,13 @@ Pictor 是自己做的原创工具，功能参照常见的 macOS 截图工具。
 - ⌃Q 直接截鼠标所在的整块屏，不出工具条，复制并保存。
 - 右键或 Esc 随时取消。
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/capture-dark.png">
+    <img src="docs/images/capture-light.png" width="100%" alt="正在框选窗口里的一块：选区四周有调整点，左上角显示像素尺寸，鼠标旁边的放大镜显示像素格子和颜色值">
+  </picture>
+</p>
+
 ### 标注
 
 选好区域后，工具条出现在选区旁边，直接在原地标注：
@@ -45,6 +62,10 @@ Pictor 是自己做的原创工具，功能参照常见的 macOS 截图工具。
 - 画好的标注能单击选中、拖动、拖控制点改大小、按 Delete 删除，双击文字重新编辑。
 - 按住 ⇧ 画方框、椭圆变成正方形、正圆，画线和箭头吸附到 45°。
 - ⌘Z 撤销、⇧⌘Z 重做，裁剪也能撤销。
+
+<p align="center">
+  <img src="docs/images/annotate.jpg" width="100%" alt="14 种标注工具画在同一张图上：方框、椭圆、箭头、直线、画笔、高亮笔、文字、序号、马赛克、模糊、放大镜、聚光灯、测量">
+</p>
 
 ### 完成之后
 
@@ -67,6 +88,13 @@ Pictor 是自己做的原创工具，功能参照常见的 macOS 截图工具。
 - 拖着挪；滚轮缩放；⌥ 加滚轮调透明度；双击关闭；右键菜单里有复制、另存为、重新编辑、透明度、原始大小、关闭、关闭全部。
 - ⌃H 一次隐藏所有贴图，再按一次全部显示回来。切换桌面空间时贴图跟着你。
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/pin-dark.png">
+    <img src="docs/images/pin-light.png" width="100%" alt="一张标注过的截图钉在其他窗口上面">
+  </picture>
+</p>
+
 ### 录屏和录音
 
 - ⌃W 像截图一样选范围：拖框选区域、单击选窗口、⌘A 选整块屏。选好后出控制条：
@@ -80,9 +108,20 @@ Pictor 是自己做的原创工具，功能参照常见的 macOS 截图工具。
 - 选了窗口时只录那个窗口，被挡住、挪走也照录它本身（这时点击圆圈和按键浮层录不进去）。
 - ⌃E 录音：系统声音、麦克风（默认只开麦克风），存成 m4a 放到「图片/Pictor/录音」，再按 ⌃E 停止。
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/record-dark-zh.png">
+    <img src="docs/images/record-light-zh.png" width="100%" alt="录制范围外一圈虚线框，范围里有点击高亮的圆圈和刚按的键，下面是录屏控制条">
+  </picture>
+</p>
+
 ### 屏幕标注
 
 ⌃B 直接在屏幕上画，不截图：画笔、高亮笔、箭头、方框、文字，小工具条选工具和颜色，⌘Z 撤销。按 Esc 或再按 ⌃B 退出，画的全部清掉。标注时下面的 App 点不到；边标注边录屏，画的会录进视频。
+
+<p align="center">
+  <img src="docs/images/screen-annotate.png" width="60%" alt="屏幕标注的工具条">
+</p>
 
 ### 长截图
 
@@ -94,15 +133,31 @@ Pictor 是自己做的原创工具，功能参照常见的 macOS 截图工具。
 - 「自动滚动」：Pictor 自己一屏一屏往下滚，到底了自动停，随时能停。第一次用要给「设备控制和数据访问」权限（旧版系统叫「辅助功能」）。
 - 点「完成」后长图进入标注工具条，和普通截图一样标注、复制、保存、钉图。
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/scroll-dark-zh.png">
+    <img src="docs/images/scroll-light-zh.png" width="100%" alt="框住一个会滚动的列表，旁边的长截图面板里是正在变长的整张长图预览">
+  </picture>
+</p>
+
 ### 美化和带壳
 
 - 工具条上点「美化」：背景（四种渐变、两种纯色，也能自选颜色）、留白 0～200 像素、圆角、阴影、比例（自动 / 16:9 / 4:3 / 1:1），右边实时预览。参数下次还记得。
 - ⌃R 框选完（或在工具条点「带壳」）套一个外壳：Mac 窗口、浏览器、笔记本、手机。外壳是线条和色块画的通用样子，背景和留白跟美化共用。
 - 点「完成」回到工具条，接着复制、保存。
 
+<p align="center">
+  <img src="docs/images/beautify.jpg" width="49%" alt="加了渐变背景、圆角和阴影的截图">
+  <img src="docs/images/frame-laptop.jpg" width="49%" alt="套上笔记本电脑外壳的截图">
+</p>
+
 ### 对比和测量
 
 在历史窗口里按住 ⌘ 选两张图，点「对比」：左右并排、叠在一起拖滑杆调透明度、差异高亮（不同的像素标红，显示差异比例）。尺寸不同按左上角对齐。打开「测量」后在图上拖一个框，显示像素宽、高和对角线长度。
+
+<p align="center">
+  <img src="docs/images/compare-zh.png" width="100%" alt="对比窗口：两张截图并排显示">
+</p>
 
 ## 快捷键
 
@@ -130,6 +185,10 @@ Pictor 是自己做的原创工具，功能参照常见的 macOS 截图工具。
 | 带壳截图 | ⌃R | 4 |
 
 注意：这些 ⌃ 键会被 Pictor 全局占用，终端和输入框里同名的编辑键（⌃A 跳到行首、⌃E 跳到行尾、⌃R 搜历史、⌃W 删词等）会失效。不想这样的话，在设置里换成别的键。
+
+<p align="center">
+  <img src="docs/images/shortcuts-zh.png" width="60%" alt="设置里的快捷键页">
+</p>
 
 ## 安装
 
@@ -302,6 +361,8 @@ PICTOR_NATIVE=1 ./scripts/build-app.sh
 build/app.noindex/Pictor.app/Contents/MacOS/Pictor --snapshot /tmp/pictor-shots
 ```
 
+README 里的配图也是这样离屏渲染的：文件名以 `readme-` 开头，背景是画出来的示意窗口，叠上 Pictor 真实的界面；英文界面的加 `-AppleLanguages '(en)'`，中文的加 `-AppleLanguages '(zh-Hans)'`。
+
 代码分两块：`Sources/PictorCore` 是不依赖 AppKit 的纯逻辑，先写测试再写实现；`Sources/Pictor` 是菜单栏 App，放界面和系统调用。需求和任务拆分在 `docs/spec.md`、`docs/tickets/`，自测记录在 `docs/self-test.md`。
 
 ## 许可证
@@ -318,3 +379,9 @@ build/app.noindex/Pictor.app/Contents/MacOS/Pictor --snapshot /tmp/pictor-shots
 </p>
 
 App 里也能找到：菜单栏图标 › 关于 Pictor。
+
+## 更多 App
+
+- [Tessera](https://github.com/YourAnotherChoice/tessera)：窗口分屏，按快捷键或拖拽，把窗口贴到半屏、三分之一、六分之一。
+
+全部作品见 [YourAnotherChoice](https://github.com/YourAnotherChoice)。

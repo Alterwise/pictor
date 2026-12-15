@@ -37,6 +37,7 @@ enum Snapshots {
         for (name, shot) in recognitionShots() { write(shot, "recognition-\(name)-\(language)", directory) }
         for (name, shot) in recordingShots() { write(shot, "\(name)-\(language)", directory) }
         for (name, shot) in outputShots() { write(shot, "\(name)-\(language)", directory) }
+        for (name, shot) in ReadmeShots.all(language: language) { write(shot, "readme-\(name)", directory) }
         defaults.removePersistentDomain(forName: suiteName)
     }
 

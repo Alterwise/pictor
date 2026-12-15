@@ -1,25 +1,35 @@
-<p align="center"><img src="docs/images/icon.png" width="128" alt="Pictor icon"></p>
+<p align="center">
+  <img src="docs/images/icon.png" width="128" height="128" alt="Pictor icon">
+</p>
 
 <h1 align="center">Pictor</h1>
 
 <p align="center">A macOS menu bar tool to capture, annotate in place and pin screenshots, one shortcut away.</p>
 
-<p align="center"><a href="README.md">中文</a> · English</p>
+<p align="center">
+  <a href="https://github.com/YourAnotherChoice/pictor/releases/latest"><b>Download ›</b></a>
+  &nbsp;&nbsp;&nbsp;&nbsp;
+  <a href="#install">How to install ›</a>
+  &nbsp;&nbsp;&nbsp;&nbsp;
+  <a href="README.md">中文 ›</a>
+</p>
 
----
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/hero-dark.png">
+    <img src="docs/images/hero-light.png" width="100%" alt="An area of a window selected and marked up in place with a rectangle, an arrow, numbered markers and a highlight, with the capture toolbar below">
+  </picture>
+</p>
 
-Pictor is an original tool inspired by common macOS screenshot apps. Its name, icon and interface are its own, and it only uses Apple frameworks (ScreenCaptureKit, Vision, AppKit, SwiftUI and friends), with no third-party dependencies. The interface comes in English and Chinese, follows your system language, and can be switched in Settings.
+<p align="center">
+  <sub>Free and open source · About 3 MB · No network, no data collection · Apple silicon and Intel · macOS 15 or later</sub>
+</p>
+
+<br>
 
 ## Features
 
-Pictor is built in four stages; all four are written and tested on a real Mac.
-
-| Stage | Features | Status |
-|---|---|---|
-| 1 | Area, window and full screen capture; previous area, preset size, quick capture; in-place annotation (14 tools); pins; corner thumbnail | Done |
-| 2 | Text recognition, Chinese ↔ English translation, QR codes, auto redact; color picker, delayed capture; capture history with text search | Done |
-| 3 | Screen recording (MP4 / GIF, system audio and microphone), click highlights, key display, trimming; audio recording; drawing on screen | Done |
-| 4 | Scrolling capture; beautify; device frames; compare and measure | Done |
+Pictor only uses Apple frameworks (ScreenCaptureKit, Vision, AppKit, SwiftUI and friends), with no third-party dependencies. The interface comes in English and Chinese, follows your system language, and can be switched in Settings.
 
 ### Capture
 
@@ -33,6 +43,13 @@ Pictor is built in four stages; all four are written and tested on a real Mac.
 - ⌃Q captures the whole screen under the pointer without the toolbar, then copies and saves it.
 - Right-click or press Esc to cancel at any time.
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/capture-dark.png">
+    <img src="docs/images/capture-light.png" width="100%" alt="Selecting an area of a window: handles around the selection, its pixel size at the top left, and a magnifier next to the pointer showing the pixel grid and color value">
+  </picture>
+</p>
+
 ### Annotate
 
 Once an area is selected, the toolbar appears next to it and you annotate right there:
@@ -45,6 +62,10 @@ Rectangle (R), Ellipse (O), Arrow (A), Line (L), Pen (P), Highlighter (H), Text 
 - Click an annotation to select it, drag to move, drag a handle to resize, press Delete to remove it, double-click text to edit it.
 - Hold ⇧ for squares and circles, or to snap lines and arrows to 45°.
 - ⌘Z undoes and ⇧⌘Z redoes, including crops.
+
+<p align="center">
+  <img src="docs/images/annotate.jpg" width="100%" alt="All 14 annotation tools on one image: rectangle, ellipse, arrow, line, pen, highlighter, text, counter, mosaic, blur, magnifier, spotlight and measure">
+</p>
 
 ### When you’re done
 
@@ -67,6 +88,13 @@ Pins keep a capture above all windows, handy for comparing:
 - Drag to move, scroll to zoom, ⌥-scroll to change opacity, double-click to close. Right-click for Copy, Save As, Edit, Opacity, Actual Size, Close and Close All.
 - ⌃H hides every pin; press it again to show them. Pins follow you across Spaces.
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/pin-dark.png">
+    <img src="docs/images/pin-light.png" width="100%" alt="An annotated capture pinned on top of other windows">
+  </picture>
+</p>
+
 ### Screen and audio recording
 
 - ⌃W picks what to record the same way as a capture: drag an area, click a window, or press ⌘A for the whole display. A control bar then offers:
@@ -80,9 +108,20 @@ Pins keep a capture above all windows, handy for comparing:
 - A window recording follows that window even when it’s covered or moved (click circles and keys aren’t included then).
 - ⌃E records audio: system audio and/or microphone (microphone only by default), saved as m4a in “Pictures/Pictor/Audio”. Press ⌃E again to stop.
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/record-dark-en.png">
+    <img src="docs/images/record-light-en.png" width="100%" alt="A dashed frame around the recording area with a click highlight and the last keys pressed inside it, and the recording bar below">
+  </picture>
+</p>
+
 ### Drawing on screen
 
 ⌃B lets you draw right on the screen without capturing: pen, highlighter, arrow, box and text, picked with a small toolbar along with the color. ⌘Z undoes. Esc or ⌃B again exits and clears everything. Apps underneath can’t be clicked while you draw, and anything you draw shows up in a screen recording.
+
+<p align="center">
+  <img src="docs/images/screen-annotate.png" width="60%" alt="The drawing-on-screen toolbar">
+</p>
 
 ### Scrolling capture
 
@@ -94,15 +133,31 @@ Pins keep a capture above all windows, handy for comparing:
 - Auto Scroll has Pictor scroll one screen at a time and stop at the end; you can stop it any time. The first time it needs “Device Control and Data Access” (called Accessibility on older macOS).
 - Done opens the long image in the annotation toolbar, ready to mark up, copy, save or pin.
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/scroll-dark-en.png">
+    <img src="docs/images/scroll-light-en.png" width="100%" alt="A scrolling list selected, with the scrolling capture panel next to it showing the whole long image as it grows">
+  </picture>
+</p>
+
 ### Beautify and device frames
 
 - Beautify in the toolbar: background (four gradients, two solid colors, or your own color), padding from 0 to 200 pixels, corner radius, shadow, and ratio (auto, 16:9, 4:3, 1:1), with a live preview. Your settings are remembered.
 - ⌃R (or Device Frame in the toolbar) puts the capture in a frame: Mac window, browser, laptop or phone. The frames are generic shapes drawn in lines and blocks of color, and share the background and padding with Beautify.
 - Done goes back to the toolbar so you can copy or save.
 
+<p align="center">
+  <img src="docs/images/beautify.jpg" width="49%" alt="A capture with a gradient background, rounded corners and a shadow">
+  <img src="docs/images/frame-laptop.jpg" width="49%" alt="A capture inside a laptop frame">
+</p>
+
 ### Compare and measure
 
 In the history window, ⌘-click two images and click Compare: side by side, overlaid with an opacity slider, or a difference view that marks changed pixels in red and shows how much changed. Different sizes line up at the top-left corner. Turn on Measure and drag a box to see its width, height and diagonal in pixels.
+
+<p align="center">
+  <img src="docs/images/compare-en.png" width="100%" alt="The compare window showing two captures side by side">
+</p>
 
 ## Shortcuts
 
@@ -130,6 +185,10 @@ The defaults follow the ⌃ + letter keys used by common screenshot tools. Each 
 | Capture with Frame | ⌃R | 4 |
 
 Note: Pictor takes these ⌃ keys system-wide, so the matching editing keys in Terminal and text fields (⌃A start of line, ⌃E end of line, ⌃R history search, ⌃W delete word and so on) stop working. Pick other keys in Settings if you’d rather keep them.
+
+<p align="center">
+  <img src="docs/images/shortcuts-en.png" width="60%" alt="The Shortcuts pane in Settings">
+</p>
 
 ## Install
 
@@ -302,6 +361,8 @@ PICTOR_NATIVE=1 ./scripts/build-app.sh
 build/app.noindex/Pictor.app/Contents/MacOS/Pictor --snapshot /tmp/pictor-shots
 ```
 
+The README images are rendered the same way: their file names start with `readme-`, with a drawn mock window behind Pictor's real interface. Add `-AppleLanguages '(en)'` for English and `-AppleLanguages '(zh-Hans)'` for Chinese.
+
 The code has two parts: `Sources/PictorCore` holds the pure logic, which doesn’t depend on AppKit and is written test-first; `Sources/Pictor` is the menu bar app with the interface and system calls. Requirements and the task breakdown are in `docs/spec.md` and `docs/tickets/` (Chinese); self-test notes are in `docs/self-test.md`.
 
 ## License
@@ -313,3 +374,9 @@ The code has two parts: `Sources/PictorCore` holds the pure logic, which doesn�
 Questions, ideas, or just want to say hi? Find me on X: [@neo_yanxiao](https://x.com/neo_yanxiao)
 
 You can also find this in the app: menu bar icon › About Pictor.
+
+## More apps
+
+- [Tessera](https://github.com/YourAnotherChoice/tessera): snap windows into halves, thirds and sixths with a shortcut or a drag.
+
+See everything at [YourAnotherChoice](https://github.com/YourAnotherChoice).
