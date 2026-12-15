@@ -123,7 +123,11 @@ public enum AnnotationGeometry {
             if style.filled { return ellipseContains(rect.insetBy(dx: -tolerance, dy: -tolerance), point) }
             return ellipseContains(rect.insetBy(dx: -reach, dy: -reach), point)
                 && !ellipseContains(rect.insetBy(dx: reach, dy: reach), point)
-        case let .arrow(a, b), let .line(a, b), let .measureLine(a, b):
+        case let .arrow(a, b):
+            // 渐粗箭头：按实际轮廓判断，头那块宽，点在头上也能选中。
+            return ArrowGeometry(from: a, to: b, lineWidth: style.lineWidth).contains(point, tolerance: tolerance)
+                || distance(point, a, b) <= tolerance
+        case let .line(a, b), let .measureLine(a, b):
             return distance(point, a, b) <= reach
         case let .pen(points), let .highlighter(points):
             return polylineDistance(point, points) <= reach

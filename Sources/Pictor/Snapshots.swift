@@ -38,6 +38,8 @@ enum Snapshots {
         for (name, shot) in recordingShots() { write(shot, "\(name)-\(language)", directory) }
         for (name, shot) in outputShots() { write(shot, "\(name)-\(language)", directory) }
         for (name, shot) in ReadmeShots.all(language: language) { write(shot, "readme-\(name)", directory) }
+        for (name, shot) in ArrowShots.all() { write(shot, name, directory) }
+        write(toolbarShot(tool: .arrow, settings: settings), "toolbar-arrow-\(language)", directory)
         defaults.removePersistentDomain(forName: suiteName)
     }
 

@@ -191,7 +191,9 @@ final class ToolbarView: NSView {
             styleStack.addArrangedSubview(Separator())
         }
         if let sizes = SizeOption.values(for: tool) {
-            let control = NSSegmentedControl(images: sizes.indices.map { Self.dot(size: CGFloat(5 + $0 * 4)) },
+            // 圆点从小到大：三档 5/9/13，箭头五档 4/7/10/13/16。
+            let step: CGFloat = sizes.count > 3 ? 3 : 4, smallest: CGFloat = sizes.count > 3 ? 4 : 5
+            let control = NSSegmentedControl(images: sizes.indices.map { Self.dot(size: smallest + CGFloat($0) * step) },
                                              trackingMode: .selectOne, target: self, action: #selector(sizeChanged(_:)))
             control.selectedSegment = SizeOption.index(of: style, tool: tool)
             control.toolTip = L10n.text(tool == .text || tool == .counter ? "toolbar.fontSize" : "toolbar.lineWidth")
@@ -292,11 +294,12 @@ final class ToolbarView: NSView {
     }
 }
 
-/// 粗细 / 字号的三档。
+/// 粗细 / 字号的档位：一般三档；箭头五档，调的是整根箭头的比例（见 ArrowGeometry）。
 enum SizeOption {
     static func values(for tool: AnnotationTool) -> [CGFloat]? {
         switch tool {
-        case .rectangle, .ellipse, .arrow, .line, .pen: return [2, 4, 7]
+        case .arrow: return ArrowGeometry.levels
+        case .rectangle, .ellipse, .line, .pen: return [2, 4, 7]
         case .highlighter: return [10, 16, 26]
         case .text: return [14, 20, 30]
         case .counter: return [12, 16, 22]

@@ -114,23 +114,22 @@ enum AnnotationRenderer {
         return CGSize(width: ceil(size.width), height: ceil(size.height))
     }
 
+    /// 渐粗箭头（见 ArrowGeometry）：填充轮廓，再用同色细线圆角描一圈，把尖角磨圆一点。矢量画，导出时按实际倍数清晰。
     private static func drawArrow(from: CGPoint, to: CGPoint, width: CGFloat, color: CGColor, ctx: CGContext) {
-        let dx = to.x - from.x, dy = to.y - from.y
-        let length = hypot(dx, dy)
-        guard length > 0.5 else { return }
-        let ux = dx / length, uy = dy / length
-        let head = min(max(12, width * 4.5), length * 0.6)
-        let halfWidth = head * 0.55
-        let base = CGPoint(x: to.x - ux * head, y: to.y - uy * head)
-        ctx.setStrokeColor(color)
-        ctx.setLineWidth(width)
-        ctx.strokeLineSegments(between: [from, CGPoint(x: to.x - ux * head * 0.7, y: to.y - uy * head * 0.7)])
+        let outline = ArrowGeometry(from: from, to: to, lineWidth: width).outline
+        guard let first = outline.first, hypot(to.x - from.x, to.y - from.y) > 0.5 else { return }
+        let path = CGMutablePath()
+        path.move(to: first)
+        for point in outline.dropFirst() { path.addLine(to: point) }
+        path.closeSubpath()
         ctx.setFillColor(color)
-        ctx.move(to: to)
-        ctx.addLine(to: CGPoint(x: base.x - uy * halfWidth, y: base.y + ux * halfWidth))
-        ctx.addLine(to: CGPoint(x: base.x + uy * halfWidth, y: base.y - ux * halfWidth))
-        ctx.closePath()
+        ctx.addPath(path)
         ctx.fillPath()
+        ctx.setStrokeColor(color)
+        ctx.setLineWidth(min(1, width * 0.25))
+        ctx.setLineJoin(.round)
+        ctx.addPath(path)
+        ctx.strokePath()
     }
 
     private static func strokePolyline(_ points: [CGPoint], width: CGFloat, color: CGColor, ctx: CGContext) {
