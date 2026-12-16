@@ -7,7 +7,7 @@
 <p align="center">常驻菜单栏的 macOS 截图工具：截图、原地标注、贴图，一个快捷键搞定。</p>
 
 <p align="center">
-  <a href="https://github.com/YourAnotherChoice/pictor/releases/latest"><b>下载最新版 ›</b></a>
+  <a href="https://github.com/Alterwise/pictor/releases/latest"><b>下载最新版 ›</b></a>
   &nbsp;&nbsp;&nbsp;&nbsp;
   <a href="#安装">安装说明 ›</a>
   &nbsp;&nbsp;&nbsp;&nbsp;
@@ -195,7 +195,7 @@
 
 需要 macOS 15 或更新版本，Apple 芯片和 Intel 芯片都能用（Intel 上没有真机测过）。
 
-1. 到 [Releases](https://github.com/YourAnotherChoice/pictor/releases/latest) 下载 `Pictor-<版本>.zip`，解压后把 `Pictor.app` 拖进「应用程序」。旁边的 `.sha256` 文件可以用来核对：`shasum -a 256 -c Pictor-<版本>.zip.sha256`。
+1. 到 [Releases](https://github.com/Alterwise/pictor/releases/latest) 下载 `Pictor-<版本>.zip`，解压后把 `Pictor.app` 拖进「应用程序」。旁边的 `.sha256` 文件可以用来核对：`shasum -a 256 -c Pictor-<版本>.zip.sha256`。
 2. 第一次打开会被系统拦住，因为这个包没有经过 Apple 公证（作者没有付费开发者账号）。到「系统设置 › 隐私与安全」页面下方点「仍要打开」；或者在终端运行：
    ```bash
    xattr -dr com.apple.quarantine /Applications/Pictor.app
@@ -383,6 +383,6 @@ App 里也能找到：菜单栏图标 › 关于 Pictor。
 
 ## 更多 App
 
-- [Tessera](https://github.com/YourAnotherChoice/tessera)：窗口分屏，按快捷键或拖拽，把窗口贴到半屏、三分之一、六分之一。
+- [Tessera](https://github.com/Alterwise/tessera)：窗口分屏，按快捷键或拖拽，把窗口贴到半屏、三分之一、六分之一。
 
-全部作品见 [YourAnotherChoice](https://github.com/YourAnotherChoice)。
+全部作品见 [Alterwise](https://github.com/Alterwise)。

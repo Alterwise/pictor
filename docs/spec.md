@@ -306,7 +306,7 @@ Pictor 是一个常驻菜单栏的 macOS 小工具，不占 Dock。第一次打�
   - **Pictor App**（菜单栏 App，Swift 5 语言模式，靠自测清单验证）：定格遮罩和框选界面、放大镜、工具条和标注绘制、贴图窗口、角落缩略图和拖出、识别面板、历史窗口、对比窗口、录屏和录音控制条、按键和点击浮层、长截图采集和自动滚动、美化和带壳面板、屏幕标注、菜单栏、设置窗口、欢迎页、权限检测、全局热键注册、开机启动、中英文案和语言切换。
 - **签名**：一律临时签名，指定要求只认 Bundle ID：`codesign --force --options runtime --timestamp=none --sign - --requirements '=designated => identifier "io.github.maxiaoyancn.pictor"'`。重新编译后权限不失效。不用证书，不读钥匙串。
 - **本机安装**：一条命令完成编译、签名、拷进 /Applications、重启 App。作者授权期间不重新编译、不换包。
-- **仓库**：GitHub 公开仓库 YourAnotherChoice/pictor（2026-12-15 从作者个人名下转到组织，同日改为公开；旧地址自动跳转），MIT 许可，版权人写 YourAnotherChoice（2026-12-15 起，原来写作者本人）。提交邮箱只设在本仓库的 git 配置里。改可见性、发版都由作者决定。
+- **仓库**：GitHub 公开仓库 Alterwise/pictor（2026-12-15 从作者个人名下转到组织 YourAnotherChoice，同日改为公开；2026-12-16 组织改名 Alterwise；旧地址都自动跳转），MIT 许可，版权人写 Alterwise（2026-12-15 起写组织名，原来写作者本人）。提交邮箱只设在本仓库的 git 配置里。改可见性、发版都由作者决定。
 - **个人信息检查**：检查脚本扫仓库里所有受版本控制的文件和提交作者信息，找本机路径、邮箱、证书名、Team ID、手机号、二维码图片这类内容，扫到就报文件和行号并失败。挂在 pre-push 钩子上，每次 push 前自动跑。放行名单只存在本机 git 配置里，不进仓库：
   - `pictor.allowedEmail`：提交作者邮箱；
   - `pictor.allowedContact`：作者公开的联系方式（X 链接和 @账号）；

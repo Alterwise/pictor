@@ -7,7 +7,7 @@
 <p align="center">A macOS menu bar tool to capture, annotate in place and pin screenshots, one shortcut away.</p>
 
 <p align="center">
-  <a href="https://github.com/YourAnotherChoice/pictor/releases/latest"><b>Download ›</b></a>
+  <a href="https://github.com/Alterwise/pictor/releases/latest"><b>Download ›</b></a>
   &nbsp;&nbsp;&nbsp;&nbsp;
   <a href="#install">How to install ›</a>
   &nbsp;&nbsp;&nbsp;&nbsp;
@@ -195,7 +195,7 @@ Note: Pictor takes these ⌃ keys system-wide, so the matching editing keys in T
 
 Requires macOS 15 or later. Works on Apple silicon and Intel (Intel hasn’t been tested on real hardware).
 
-1. Download `Pictor-<version>.zip` from [Releases](https://github.com/YourAnotherChoice/pictor/releases/latest), unzip it and move `Pictor.app` to Applications. The `.sha256` file next to it lets you check the download: `shasum -a 256 -c Pictor-<version>.zip.sha256`.
+1. Download `Pictor-<version>.zip` from [Releases](https://github.com/Alterwise/pictor/releases/latest), unzip it and move `Pictor.app` to Applications. The `.sha256` file next to it lets you check the download: `shasum -a 256 -c Pictor-<version>.zip.sha256`.
 2. macOS blocks it the first time, because the app isn't notarized by Apple (the author has no paid developer account). Click “Open Anyway” near the bottom of System Settings › Privacy & Security, or run this in Terminal:
    ```bash
    xattr -dr com.apple.quarantine /Applications/Pictor.app
@@ -378,6 +378,6 @@ You can also find this in the app: menu bar icon › About Pictor.
 
 ## More apps
 
-- [Tessera](https://github.com/YourAnotherChoice/tessera): snap windows into halves, thirds and sixths with a shortcut or a drag.
+- [Tessera](https://github.com/Alterwise/tessera): snap windows into halves, thirds and sixths with a shortcut or a drag.
 
-See everything at [YourAnotherChoice](https://github.com/YourAnotherChoice).
+See everything at [Alterwise](https://github.com/Alterwise).
