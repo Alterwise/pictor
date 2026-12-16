@@ -3,4 +3,10 @@
 build/
 .swiftpm/
 *.xcodeproj/
+# iOS 版的 Xcode 工程要进仓库
+!ios/PictorIOS.xcodeproj/
 .DS_Store
+
+# iOS 工程的个人设置（签名团队等在 Xcode 里各自选）
+ios/PictorIOS.xcodeproj/xcuserdata/
+ios/PictorIOS.xcodeproj/project.xcworkspace/xcuserdata/
