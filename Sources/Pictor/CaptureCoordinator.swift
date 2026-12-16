@@ -40,7 +40,7 @@ final class CaptureCoordinator {
         pins.onReedit = { [weak self] image, scale in self?.reedit(image: image, scale: scale, overwrite: nil) }
         pins.onRecognize = { [weak self] image, frame in self?.recognize(image, near: frame, translate: false) }
         // 长截图拼好后进入标注工具条，和普通截图一样复制、保存、钉图。
-        scroll.onFinished = { [weak self] image, scale in self?.reedit(image: image, scale: scale, overwrite: nil) }
+        scroll.onFinished = { [weak self] image, scale in self?.reedit(image: image, scale: scale, overwrite: nil, source: .area) }
         // 屏幕标注的窗口要录进视频；录制中开关标注时更新录屏的过滤器。
         recording.extraIncludedWindows = { [weak self] in self?.annotator.windowNumbers ?? [] }
         annotator.onWindowsChanged = { [weak self] in self?.recording.refreshIncludedWindows() }
@@ -107,11 +107,12 @@ final class CaptureCoordinator {
         }
     }
 
-    func reedit(image: CGImage, scale: CGFloat, overwrite: URL?) {
+    func reedit(image: CGImage, scale: CGFloat, overwrite: URL?, source: ShotSource = .reedit) {
         guard !isBusy else { return }
         onBusyChanged?(true)
         thumbnail.dismiss()
         let session = CaptureSession(settings: settings, mode: .reedit(CanvasModel(baseImage: image, scale: scale)), frozen: nil)
+        session.reeditSource = source
         present(session, overwrite: overwrite)
     }
 
@@ -153,16 +154,18 @@ final class CaptureCoordinator {
                 NSSound.beep()
                 return
             }
-            deliver(item.image, scale: item.display.scale, screen: item.screen, overwrite: nil)
+            deliver(shaped(item.image, source: .area, scale: item.display.scale), scale: item.display.scale, screen: item.screen, overwrite: nil)
             if settings.automationEnabled { DebugAutomation.writeStatus(coordinator: self) }
         }
     }
 
     private func handle(_ result: CaptureSession.Result, overwrite: URL?) {
-        guard let image = CanvasExporter.image(of: result.model, includeMeasure: settings.measureInExport) else {
+        guard let exported = CanvasExporter.image(of: result.model, includeMeasure: settings.measureInExport) else {
             NSSound.beep()
             return
         }
+        // 识别文字用原图；其余（复制、保存、钉图、美化）按「截图边角」处理。
+        let image = result.action == .recognize ? exported : shaped(exported, source: result.source, scale: result.model.scale)
         if let last = result.lastRegion { settings.lastRegion = last }
         switch result.action {
         case .done:
@@ -178,6 +181,14 @@ final class CaptureCoordinator {
             recognize(image, near: result.screenRect, translate: result.purpose == .translate)
         case .beautify, .frame:
             openBeautify(image, scale: result.model.scale, deviceFrame: result.action == .frame)
+        }
+    }
+
+    /// 按「截图边角」处理出去的图：「圆角」时区域截图切成圆角。窗口截图的「直角」在截下来时已经处理好了（见 ScreenCapturer）。
+    private func shaped(_ image: CGImage, source: ShotSource, scale: CGFloat) -> CGImage {
+        switch settings.cornerStyle.action(for: source) {
+        case .round: return CornerShaping.rounded(image, radius: CornerShaping.roundedRadius(scale: scale)) ?? image
+        case .none, .squareWindow: return image
         }
     }
 

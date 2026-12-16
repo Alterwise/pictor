@@ -34,11 +34,15 @@ final class CaptureSession {
         /// 区域截图时记下来，⌃X 用。
         let lastRegion: LastRegion?
         let purpose: Purpose
+        /// 这张图从哪来（截图边角按它处理）。
+        let source: ShotSource
     }
 
     let settings: AppSettings
     let mode: Mode
     let purpose: Purpose
+    /// 重新编辑时这张图算哪种来源：一般是 reedit；长截图拼好的图算区域（「圆角」时切圆角）。
+    var reeditSource: ShotSource = .reedit
     let frozen: FrozenScreens?
     var onComplete: ((Result?) -> Void)?
     /// 录屏选好范围时调（之后还会调一次 onComplete(nil) 收尾）。
@@ -175,7 +179,8 @@ final class CaptureSession {
         if view.isAreaSelection { last = LastRegion(displayID: display.id, rect: rect) }
         let screen = view.window?.screen ?? NSScreen.main!
         close()
-        onComplete?(Result(model: model, action: action, screen: screen, screenRect: screenRect, lastRegion: last, purpose: purpose))
+        onComplete?(Result(model: model, action: action, screen: screen, screenRect: screenRect, lastRegion: last, purpose: purpose,
+                           source: view.shotSource))
     }
 
     private func close() {

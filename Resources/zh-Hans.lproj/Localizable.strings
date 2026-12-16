@@ -130,6 +130,11 @@
 
 "settings.capture.shadow" = "窗口截图带阴影";
 "settings.capture.shadowHint" = "和系统截图一样带上窗口阴影，阴影外是透明的。";
+"settings.capture.corners" = "截图边角";
+"settings.capture.cornersHint" = "原样：窗口截图保留窗口自己的圆角，区域截图是直角（和以前一样）。直角：窗口截图的圆角补成直角。圆角：区域截图也切成圆角。复制、保存、钉图都按这个来。";
+"settings.capture.corners.original" = "原样";
+"settings.capture.corners.square" = "直角";
+"settings.capture.corners.rounded" = "圆角";
 "settings.capture.magnifier" = "框选时显示放大镜";
 "settings.capture.magnifierHint" = "鼠标旁边放大显示像素和颜色值，按 C 复制颜色。";
 "settings.capture.measure" = "测量标记画进图里";

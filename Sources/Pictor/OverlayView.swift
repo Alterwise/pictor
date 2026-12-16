@@ -151,7 +151,8 @@ final class OverlayView: NSView {
             defer { loadingWindow = false }
             do {
                 let (image, scale, offset) = try await ScreenCapturer.captureWindow(id: window.id, in: frozen.content,
-                                                                                     shadow: session.settings.windowShadow)
+                                                                                     shadow: session.settings.windowShadow,
+                                                                                     square: session.settings.cornerStyle.action(for: .window) == .squareWindow)
                 let size = CGSize(width: CGFloat(image.width) / scale, height: CGFloat(image.height) / scale)
                 // 让图里的窗口本体和屏幕上的窗口对齐，阴影露在四周。
                 let origin = CGPoint(x: (window.frame.minX - offset.x / scale).rounded(),
@@ -388,6 +389,11 @@ final class OverlayView: NSView {
     var scrollConversion: ScrollConversion {
         let source: ScrollConversion.Source = isAreaSelection ? .area : (selectedWindowRect != nil ? .window : .reedit)
         return ScrollConversion.state(source: source, hasEdits: canvasController?.document.hasEdits ?? false)
+    }
+
+    /// 这张图从哪来（截图边角按它处理）：框选的区域、点选的窗口，或重新编辑的图（长截图拼好的图算区域）。
+    var shotSource: ShotSource {
+        isAreaSelection ? .area : (selectedWindowRect != nil ? .window : session.reeditSource)
     }
 
     /// 转长截图用哪块屏幕：框选的区域，或点选的窗口在屏上的范围。
