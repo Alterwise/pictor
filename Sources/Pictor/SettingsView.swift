@@ -216,6 +216,13 @@ private struct CaptureSettings: View {
                 Toggle(isOn: $settings.windowShadow) {
                     SettingLabel(title: L10n.text("settings.capture.shadow"), detail: L10n.text("settings.capture.shadowHint"))
                 }
+                Picker(selection: $settings.cornerStyle) {
+                    Text(L10n.text("settings.capture.corners.original")).tag(CornerStyle.original)
+                    Text(L10n.text("settings.capture.corners.square")).tag(CornerStyle.square)
+                    Text(L10n.text("settings.capture.corners.rounded")).tag(CornerStyle.rounded)
+                } label: {
+                    SettingLabel(title: L10n.text("settings.capture.corners"), detail: L10n.text("settings.capture.cornersHint"))
+                }
                 Toggle(isOn: $settings.magnifier) {
                     SettingLabel(title: L10n.text("settings.capture.magnifier"), detail: L10n.text("settings.capture.magnifierHint"))
                 }

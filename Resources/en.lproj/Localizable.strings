@@ -130,6 +130,11 @@
 
 "settings.capture.shadow" = "Window Shadow";
 "settings.capture.shadowHint" = "Keep the window shadow like the built-in screenshot tool, with a transparent background.";
+"settings.capture.corners" = "Screenshot Corners";
+"settings.capture.cornersHint" = "As Captured: window captures keep the window's rounded corners and area captures are square, as before. Square: window captures get square corners. Rounded: area captures get rounded corners too. Copying, saving and pins all follow this.";
+"settings.capture.corners.original" = "As Captured";
+"settings.capture.corners.square" = "Square";
+"settings.capture.corners.rounded" = "Rounded";
 "settings.capture.magnifier" = "Magnifier While Selecting";
 "settings.capture.magnifierHint" = "Shows pixels and the color value next to the pointer. Press C to copy the color.";
 "settings.capture.measure" = "Include Measurements in Image";

@@ -109,6 +109,19 @@ enum ScreenCapturer {
         return (trimmed.image, scale, trimmed.opaqueOrigin)
     }
 
+    /// 窗口截图按「截图边角」处理：square 为 true 时先截不带阴影的窗口、把四个透明圆角补成直角；
+    /// 要阴影的话再截一张带阴影的，把补好的窗口盖回它在那张图里的位置（阴影还是系统画的）。
+    static func captureWindow(id: UInt32, in content: SCShareableContent, shadow: Bool, square: Bool) async throws
+        -> (image: CGImage, scale: CGFloat, windowOffset: CGPoint) {
+        guard square else { return try await captureWindow(id: id, in: content, shadow: shadow) }
+        let plain = try await captureWindow(id: id, in: content, shadow: false)
+        let squared = CornerShaping.squaredWindow(plain.image) ?? plain.image
+        guard shadow else { return (squared, plain.scale, .zero) }
+        let shadowed = try await captureWindow(id: id, in: content, shadow: true)
+        let combined = CornerShaping.overlay(squared, on: shadowed.image, at: shadowed.windowOffset) ?? shadowed.image
+        return (combined, shadowed.scale, shadowed.windowOffset)
+    }
+
     /// 某个 App（按名字）的窗口编号。
     static func windowIDs(ownedBy owner: String) -> Set<UInt32> {
         guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] else { return [] }

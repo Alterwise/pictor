@@ -19,6 +19,7 @@ final class AppSettings {
         static let shutterSound = "capture.shutterSound"
         static let magnifier = "capture.magnifier"
         static let windowShadow = "capture.windowShadow"
+        static let cornerStyle = "capture.cornerStyle"
         static let presetSizes = "capture.presetSizes"
         static let lastRegion = "capture.lastRegion"
         static let thumbnail = "output.thumbnail"
@@ -79,6 +80,8 @@ final class AppSettings {
     var magnifier: Bool { didSet { defaults.set(magnifier, forKey: Key.magnifier) } }
     /// 窗口截图带系统阴影（阴影外透明），默认开。
     var windowShadow: Bool { didSet { defaults.set(windowShadow, forKey: Key.windowShadow) } }
+    /// 截图边角：原样（默认）、直角、圆角（见 CornerStyle）。
+    var cornerStyle: CornerStyle { didSet { defaults.set(cornerStyle.rawValue, forKey: Key.cornerStyle) } }
     /// 预设尺寸（图片像素）。
     var presetSizes: [CGSize] {
         didSet { defaults.set(presetSizes.map { [Double($0.width), Double($0.height)] }, forKey: Key.presetSizes) }
@@ -161,6 +164,7 @@ final class AppSettings {
         shutterSound = defaults.object(forKey: Key.shutterSound) as? Bool ?? false
         magnifier = defaults.object(forKey: Key.magnifier) as? Bool ?? true
         windowShadow = defaults.object(forKey: Key.windowShadow) as? Bool ?? true
+        cornerStyle = CornerStyle(stored: defaults.string(forKey: Key.cornerStyle))
         if let raw = defaults.array(forKey: Key.presetSizes) as? [[Double]] {
             presetSizes = raw.compactMap { $0.count == 2 ? CGSize(width: $0[0], height: $0[1]) : nil }
         } else {

@@ -74,6 +74,7 @@ enum DebugAutomation {
             return
         case "/setting":
             if let v = value("windowShadow") { settings.windowShadow = v == "1" }
+            if let v = value("cornerStyle"), let style = CornerStyle(rawValue: v) { settings.cornerStyle = style }
             if let v = value("format"), let format = ImageFormat(rawValue: v) { settings.format = format }
             if let v = value("thumbnail") { settings.thumbnailEnabled = v == "1" }
             if let v = value("delay").flatMap(Double.init) { settings.delaySeconds = v }
