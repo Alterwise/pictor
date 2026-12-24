@@ -22,7 +22,8 @@ struct ControllerTests {
     private let key = Curve25519.Signing.PrivateKey()
     private let server: FakeServer
     private let app: URL
-    private let suite = "updater-tests-\(UUID().uuidString)"
+    /// 写成完整路径，设置文件就放在测试的临时目录里，不留在用户的偏好设置目录。
+    private let suite: String
     private let defaults: UserDefaults
     private let updates: UpdateController
     private let window = FakeWindow()
@@ -31,6 +32,7 @@ struct ControllerTests {
         workspace = try Workspace()
         server = try await FakeServer([:])
         app = try TestApp.make(at: workspace.directory("Applications").appending(path: "Test.app"), version: "1.0")
+        suite = workspace.url.appending(path: "defaults").path
         defaults = try #require(UserDefaults(suiteName: suite))
         updates = UpdateController(
             options: UpdateOptions(source: UpdateSource(testBase: server.base, repository: "o/app", assetName: "Test"),
@@ -105,6 +107,18 @@ struct ControllerTests {
         updates.close()
         #expect(updates.availableVersion == nil)
         #expect(updates.phase == .idle)
+    }
+
+    @Test("提示系统太旧的窗口还开着，又查了一次没查成：菜单里也不写「更新到」") func needsNewerSystemThenFails() async throws {
+        defer { defaults.removePersistentDomain(forName: suite) }
+        try offer("1.1", minimum: "99.0")
+        updates.checkNow()
+        #expect(await wait { updates.phase == .failed(.needsNewerSystem) })
+        server.reply(to: Self.manifestPath, with: .status(500))
+        updates.checkNow()
+        #expect(await wait { updates.phase == .checkFailed(.server) })
+        updates.close()
+        #expect(updates.availableVersion == nil && updates.phase == .idle)
     }
 
     @Test("点过「以后再说」，手动检查会重新去问，拿到更新的版本") func checksAgain() async throws {

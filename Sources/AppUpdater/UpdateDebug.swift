@@ -19,6 +19,12 @@ public enum UpdateDebug {
         UserDefaults.standard.set("\(phase)", forKey: "update.debug.phase")
     }
 
+    /// 记下启动过几次，测试脚本靠它看有没有重新打开过。
+    static func recordLaunch() {
+        guard isActive else { return }
+        UserDefaults.standard.set(UserDefaults.standard.integer(forKey: "update.debug.launches") + 1, forKey: "update.debug.launches")
+    }
+
     /// 假装用户一直在忙，停在换文件之前。
     static var holdsInstall: Bool { isActive && UserDefaults.standard.bool(forKey: "update.debug.hold") }
 
@@ -40,6 +46,7 @@ public enum UpdateDebug {
     static let firstCheckDelay: TimeInterval = 30
     static let holdsInstall = false
     static func record(_ phase: UpdateController.Phase) {}
+    static func recordLaunch() {}
     static func record(workspace: URL) {}
     #endif
 }

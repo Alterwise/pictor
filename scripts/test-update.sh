@@ -10,6 +10,7 @@
 #   broken    新版一打开就退出：要换回旧版
 #   late      新版启动到最后一步才崩：要换回旧版
 #   hang      新版启动时卡住：旧版先留着；用户强制退出它以后，换回旧版
+#   replaced  新版卡住时，用户自己装了另一个版本：不动它
 #   tampered  安装包改过一个字节：不装
 #   wrongkey  别人的密钥签的：不下载
 #   downgrade 发布源给的是更低的版本：不下载
@@ -110,6 +111,7 @@ run_case() {
     local app="$dir/Applications/$APP_NAME.app"
     [[ $name == downgrade ]] && new=8.0.0
     [[ $name == broken || $name == late || $name == hang ]] && binary="$ROOT/app-$name"
+    [[ $name == replaced ]] && binary="$ROOT/app-hang"
     mkdir -p "$dir/feed/$new" "$dir/new"
     make_app "$app" 9.0.0 "$id" "$BIN/$APP_NAME"
     make_app "$dir/new/$APP_NAME.app" "$new" "$id" "$binary"
@@ -137,6 +139,7 @@ run_case() {
     case $name in
         good|wait) version=9.0.1; phase="" ;;
         quit) phase=waiting ;;
+        replaced) version=9.0.2; phase=installing ;;
         broken|late|hang) phase="failed(AppUpdater.UpdateError.launchFailed)" ;;
         tampered) phase="failed(AppUpdater.UpdateError.hashMismatch)" ;;
         wrongkey) phase="checkFailed(AppUpdater.UpdateError.badSignature)" ;;
@@ -151,25 +154,27 @@ run_case() {
         expect "助手在等" "$(pgrep -f -- "--finish-update $dir/" | wc -l | tr -d ' ')" 1
         if [[ $name == wait ]]; then defaults delete "$id" update.debug.hold; else kill "$old"; fi
     fi
-    if [[ $name == hang ]]; then
+    if [[ $name == hang || $name == replaced ]]; then
         local stuck=""
         for _ in $(seq 120); do
-            stuck=$(pid_of "$app"); [[ -n $stuck && $stuck != "$old" && $(version_of "$app") == 9.0.1 ]] && break; sleep 0.25
+            [[ $(version_of "$app") == 9.0.1 && -n $(pid_of "$app") ]] && break; sleep 0.25
         done
-        sleep 3
+        sleep 3 # 等旧版退干净，剩下的就是卡住的新版
+        stuck=$(pid_of "$app")
         expect "卡住的是新版" "$(version_of "$app") $(pid_of "$app")" "9.0.1 $stuck"
         expect "卡住时旧版还留着" "$([[ -d $(defaults read "$id" update.debug.workspace) ]] && echo yes)" yes
         expect "助手在等" "$(pgrep -f -- "--finish-update $dir/" | wc -l | tr -d ' ')" 1
+        if [[ $name == replaced ]]; then rm -rf "$app"; make_app "$app" 9.0.2 "$id" "$BIN/$APP_NAME"; fi
         kill -9 "$stuck"
     fi
     local now="" running=""
     for _ in $(seq 180); do
         now=$(defaults read "$id" update.debug.phase 2>/dev/null)
         running=$(pid_of "$app")
-        if [[ $name == quit ]]; then
+        if [[ $name == quit || $name == replaced ]]; then
             [[ -z $running ]] && break
         elif [[ $name == good || $name == wait ]]; then
-            [[ -n $running && $running != "$old" ]] && ! defaults read "$id" update.pendingVersion >/dev/null 2>&1 && break
+            [[ -n $running && $(version_of "$app") == 9.0.1 ]] && ! defaults read "$id" update.pendingVersion >/dev/null 2>&1 && break
         else
             [[ $now == "$phase" && -n $running ]] && break
         fi
@@ -182,11 +187,11 @@ run_case() {
     expect "磁盘上的版本" "$(version_of "$app")" "$version"
     expect "签名完整" "$(codesign --verify --strict "$app" 2>&1)" ""
     expect "指定要求没变" "$(requirement_of "$app")" "$requirement"
-    expect "正在运行的个数" "$(pid_of "$app" | wc -l | tr -d ' ')" "$([[ $name == quit ]] && echo 0 || echo 1)"
+    expect "正在运行的个数" "$(pid_of "$app" | wc -l | tr -d ' ')" "$([[ $name == quit || $name == replaced ]] && echo 0 || echo 1)"
     case $name in
-        quit) ;;
-        good|wait|broken|late|hang) expect "重新打开过" "$([[ -n $running && $running != "$old" ]] && echo yes)" yes ;;
-        *) expect "没有重启过" "$(pid_of "$app")" "$old" ;;
+        quit|replaced) ;;
+        good|wait|broken|late|hang) expect "启动过几次" "$(defaults read "$id" update.debug.launches)" 2 ;;
+        *) expect "启动过几次" "$(defaults read "$id" update.debug.launches)" 1 ;;
     esac
     case $name in
         wrongkey|downgrade) expect "没去下载安装包" "$(grep -c '\.zip' "$dir/requests.log")" 0 ;;
@@ -194,7 +199,7 @@ run_case() {
     [[ $name == broken || $name == late || $name == hang ]] && expect "记下了起不来的版本" "$(defaults read "$id" update.failedVersion 2>/dev/null)" 9.0.1
     expect "原来的设置还在" "$(defaults read "$id" updatetest.setting)" 12
     case $name in
-        good|wait|quit|broken|late|hang|tampered|cut)
+        good|wait|quit|broken|late|hang|replaced|tampered|cut)
             local workspace; workspace=$(defaults read "$id" update.debug.workspace 2>/dev/null)
             expect "用过临时目录，用完清掉了" "$([[ -n $workspace && ! -e $workspace ]] && echo yes)" yes ;;
     esac
@@ -211,7 +216,7 @@ run_case() {
     echo $failures > "$dir/failures"
 }
 
-CASES=(${@:-good wait quit broken late hang tampered wrongkey downgrade cut})
+CASES=(${@:-good wait quit broken late hang replaced tampered wrongkey downgrade cut})
 for name in "${CASES[@]}"; do run_case "$name" > "$ROOT/$name.log" 2>/dev/null & done
 wait
 total=0

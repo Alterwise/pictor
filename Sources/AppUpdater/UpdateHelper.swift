@@ -71,7 +71,8 @@ public enum UpdateHelper {
     }
 
     private static func finish(_ job: Job, store: UpdateStore) -> Bool {
-        switch takeOver(job, pending: store.pendingVersion) {
+        let pending = store.pendingVersion
+        switch takeOver(job, pending: pending) {
         case .missing: return false
         case .notInstalled:
             store.pendingVersion = nil
@@ -82,9 +83,14 @@ public enum UpdateHelper {
         let confirmed = { store.pendingVersion == nil }
         let isUpdated = open(job.app, confirmedBy: confirmed)
         if !isUpdated {
-            // 换回旧版再打开。旧版启动时看到 pendingVersion 还在，会告诉用户恢复了。
-            guard (try? BundleSwap().exchange(job.previous, job.app)) != nil else { return false }
-            _ = open(job.app, confirmedBy: confirmed)
+            switch takeOver(job, pending: pending) {
+            case .missing: return false
+            case .notInstalled: break // 用户趁新版卡住，自己装了别的版本：不动它。
+            case .installed:
+                // 换回旧版再打开。旧版启动时看到 pendingVersion 还在，会告诉用户恢复了。
+                guard (try? BundleSwap().exchange(job.previous, job.app)) != nil else { return false }
+                _ = open(job.app, confirmedBy: confirmed)
+            }
         }
         try? FileManager.default.removeItem(at: job.workspace)
         return isUpdated

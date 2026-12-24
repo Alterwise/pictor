@@ -42,6 +42,13 @@ struct HelperTests {
         #expect(version(job.app) == "1.1" && version(job.previous) == "1.0")
     }
 
+    @Test("用户自己换成了别的版本：不当成新版，也不动它") func replacedByUser() throws {
+        try files.removeItem(at: job.app)
+        try TestApp.make(at: job.app, version: "1.2")
+        #expect(UpdateHelper.takeOver(job, pending: "1.1") == .notInstalled)
+        #expect(version(job.app) == "1.2")
+    }
+
     @Test("三步改名，做完第一步被强制退出：旧版放回原位") func interruptedFirst() {
         interruptSwap(after: 1)
         #expect(!files.fileExists(atPath: job.app.path))

@@ -107,6 +107,7 @@ public final class UpdateController {
 
     /// App 启动完调一次：看上次更新的结果，然后开始按天检查。
     public func start() {
+        UpdateDebug.recordLaunch()
         let outcome = UpdateOutcome.of(pending: store.pendingVersion, running: version)
         store.pendingVersion = nil
         switch outcome {
@@ -142,6 +143,8 @@ public final class UpdateController {
         switch phase {
         case .idle, .upToDate, .checkFailed, .failed, .available:
             announcement?.cancel()
+            // 装不了的那个版本不用留着，别的都等查到结果再换。
+            if phase == .failed(.needsNewerSystem) { offer = nil }
             phase = .checking
             check(manually: true)
         case .checking, .downloading, .waiting, .installing: break
