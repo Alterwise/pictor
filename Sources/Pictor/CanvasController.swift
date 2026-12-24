@@ -219,19 +219,27 @@ final class CanvasController {
         if let hiddenWhileEditing { hidden.insert(hiddenWhileEditing) }
         let live = liveEditedShape(for: interaction)
         if let live { hidden.insert(live.0) }
-        AnnotationRenderer.drawAnnotations(model, in: ctx, hiding: hidden, includeMeasure: includeMeasure)
-        if let (id, shape) = live, var item = model.document.item(id) {
-            item.shape = shape
-            AnnotationRenderer.draw(item, model: model, in: ctx)
-        }
+        // 画布上现在看得到的全部标注：拖动中的按拖到的位置算，正在画的那笔也算。放大镜照这个遮，和松手后导出的一样。
+        var shown = model.document.items
+        if let (id, shape) = live, let index = shown.firstIndex(where: { $0.id == id }) { shown[index].shape = shape }
+        var creating: Annotation?
+        var cropPreview: CGRect?
         if case let .creating(tool, start, current, points) = interaction,
            let shape = shape(for: tool, start: start, current: current, points: points) {
             if tool == .crop, case let .rectangle(rect) = shape {
-                drawCropPreview(rect, ctx: ctx)
+                cropPreview = rect
             } else {
-                AnnotationRenderer.draw(Annotation(shape: shape, style: settings.style(for: tool)), model: model, in: ctx)
+                let item = Annotation(shape: shape, style: settings.style(for: tool))
+                creating = item
+                shown.append(item)
             }
         }
+        AnnotationRenderer.drawAnnotations(model, in: ctx, hiding: hidden, includeMeasure: includeMeasure, shown: shown)
+        if let live, let item = shown.first(where: { $0.id == live.0 }) {
+            AnnotationRenderer.draw(item, model: model, in: ctx, shown: shown)
+        }
+        if let creating { AnnotationRenderer.draw(creating, model: model, in: ctx, shown: shown) }
+        if let cropPreview { drawCropPreview(cropPreview, ctx: ctx) }
         if let selectedID, var item = model.document.item(selectedID), hiddenWhileEditing != selectedID {
             if let live, live.0 == selectedID { item.shape = live.1 }
             drawSelection(item, ctx: ctx)

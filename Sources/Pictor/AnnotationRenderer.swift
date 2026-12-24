@@ -12,8 +12,9 @@ enum AnnotationRenderer {
     }
 
     /// 按顺序画所有标注。hiding 里的不画（正在拖动或编辑的那个由界面另外画）。
+    /// shown 是画布上现在看得到的全部标注，放大镜按它遮住打了码的内容；不传就按文档里的算。
     static func drawAnnotations(_ model: CanvasModel, in ctx: CGContext, hiding: Set<UUID> = [],
-                                includeMeasure: Bool = true) {
+                                includeMeasure: Bool = true, shown: [Annotation]? = nil) {
         let items = model.document.items.filter { !hiding.contains($0.id) }
         var spotlightDrawn = false
         for item in items {
@@ -27,11 +28,20 @@ enum AnnotationRenderer {
                 drawSpotlights(holes, canvas: model.document.canvasSize, ctx: ctx)
                 continue
             }
-            draw(item, model: model, in: ctx, includeMeasure: includeMeasure)
+            draw(item, model: model, in: ctx, includeMeasure: includeMeasure, shown: shown)
         }
     }
 
-    static func draw(_ item: Annotation, model: CanvasModel, in ctx: CGContext, includeMeasure: Bool = true) {
+    /// 画一个标注。shown 见 drawAnnotations。
+    static func draw(_ item: Annotation, model: CanvasModel, in ctx: CGContext, includeMeasure: Bool = true,
+                     shown: [Annotation]? = nil) {
+        draw(item, model: model, in: ctx, includeMeasure: includeMeasure, shown: shown ?? model.document.items,
+             effectPixels: model.cropPixelRect)
+    }
+
+    /// effectPixels：马赛克、模糊用底图的哪一块像素（画布上是裁剪后的那块，放大镜里是取景的那块）。
+    private static func draw(_ item: Annotation, model: CanvasModel, in ctx: CGContext, includeMeasure: Bool,
+                             shown: [Annotation], effectPixels: CGRect) {
         let style = item.style
         let color = nsColor(style.color)
         ctx.saveGState()
@@ -75,18 +85,19 @@ enum AnnotationRenderer {
             drawCounter(center: center, number: number, style: style, color: color, ctx: ctx)
         case let .mosaic(rect):
             ctx.clip(to: rect)
-            drawEffect(model.pixelated, model: model, ctx: ctx)
+            drawEffect(model.pixelated, pixels: effectPixels, model: model, ctx: ctx)
         case let .blur(rect):
             ctx.clip(to: rect)
-            drawEffect(model.blurred, model: model, ctx: ctx)
+            drawEffect(model.blurred, pixels: effectPixels, model: model, ctx: ctx)
         case let .mosaicBrush(points, width):
             clipToStroke(points, width: width, ctx: ctx)
-            drawEffect(model.pixelated, model: model, ctx: ctx)
+            drawEffect(model.pixelated, pixels: effectPixels, model: model, ctx: ctx)
         case let .blurBrush(points, width):
             clipToStroke(points, width: width, ctx: ctx)
-            drawEffect(model.blurred, model: model, ctx: ctx)
+            drawEffect(model.blurred, pixels: effectPixels, model: model, ctx: ctx)
         case let .magnifier(source, center, zoom):
-            drawMagnifier(source: source, center: center, zoom: zoom, model: model, ctx: ctx)
+            drawMagnifier(source: source, center: center, zoom: zoom, covers: shown.filter(\.hidesContent),
+                          model: model, ctx: ctx)
         case let .spotlight(rect):
             drawSpotlights([rect], canvas: model.document.canvasSize, ctx: ctx)
         case let .measureLine(from, to):
@@ -173,12 +184,23 @@ enum AnnotationRenderer {
         ctx.clip()
     }
 
-    private static func drawEffect(_ effect: CGImage, model: CanvasModel, ctx: CGContext) {
-        guard let cropped = effect.cropping(to: model.cropPixelRect) else { return }
-        drawImage(cropped, in: CGRect(origin: .zero, size: model.document.canvasSize), ctx: ctx)
+    /// 把处理过的底图里 pixels 那块画到它在画布上的位置（形状已经在外面裁好）。
+    /// 处理过的底图没算出来时涂灰：什么都不画的话，要遮的内容就露出来了。
+    static func drawEffect(_ effect: CGImage?, pixels: CGRect, model: CanvasModel, ctx: CGContext) {
+        let crop = model.cropPixelRect, canvas = model.document.canvasSize
+        let x = canvas.width / max(1, crop.width), y = canvas.height / max(1, crop.height)
+        let rect = CGRect(x: (pixels.minX - crop.minX) * x, y: (pixels.minY - crop.minY) * y,
+                          width: pixels.width * x, height: pixels.height * y)
+        guard let cropped = effect?.cropping(to: pixels) else {
+            ctx.setFillColor(CGColor(gray: 0.5, alpha: 1))
+            ctx.fill(rect)
+            return
+        }
+        drawImage(cropped, in: rect, ctx: ctx)
     }
 
-    private static func drawMagnifier(source: CGRect, center: CGPoint, zoom: CGFloat, model: CanvasModel, ctx: CGContext) {
+    private static func drawMagnifier(source: CGRect, center: CGPoint, zoom: CGFloat, covers: [Annotation],
+                                      model: CanvasModel, ctx: CGContext) {
         let radius = AnnotationGeometry.magnifierRadius(source: source, zoom: zoom)
         guard radius > 2 else { return }
         let side = max(source.width, source.height)
@@ -195,13 +217,37 @@ enum AnnotationRenderer {
         ctx.addEllipse(in: circle)
         ctx.clip()
         ctx.interpolationQuality = .none
-        if let cropped = model.baseImage.cropping(to: pixelSource) {
-            drawImage(cropped, in: circle, ctx: ctx)
+        if let content = magnifiedContent(pixelSource, covers: covers, model: model) {
+            drawImage(content, in: circle, ctx: ctx)
         }
         ctx.restoreGState()
         ctx.setStrokeColor(NSColor.white.cgColor)
         ctx.setLineWidth(3)
         ctx.strokeEllipse(in: circle)
+    }
+
+    /// 放大镜里放大的那块：从底图裁下来，再把 covers 照画布上的样子画在同样的位置，遮住的内容放大后也是遮住的。
+    /// 按底图的像素一比一画，没遮住的地方和直接裁底图一样清楚。画不出来就返回 nil（放大镜里留白），不退回原图。
+    private static func magnifiedContent(_ source: CGRect, covers: [Annotation], model: CanvasModel) -> CGImage? {
+        let base = model.baseImage
+        let pixels = source.intersection(CGRect(x: 0, y: 0, width: base.width, height: base.height))
+        guard !pixels.isEmpty, let cropped = base.cropping(to: pixels) else { return nil }
+        guard !covers.isEmpty else { return cropped }
+        guard let ctx = CGContext(data: nil, width: cropped.width, height: cropped.height, bitsPerComponent: 8, bytesPerRow: 0,
+                                  space: base.colorSpace ?? CGColorSpace(name: CGColorSpace.sRGB)!,
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        ctx.interpolationQuality = .none
+        ctx.translateBy(x: 0, y: pixels.height)
+        ctx.scaleBy(x: 1, y: -1)
+        drawImage(cropped, in: CGRect(origin: .zero, size: pixels.size), ctx: ctx)
+        // 换成画布的坐标，和 drawBase 把底图铺到画布上是同一个比例，遮挡的边才对得上。
+        let crop = model.cropPixelRect, canvas = model.document.canvasSize
+        ctx.translateBy(x: crop.minX - pixels.minX, y: crop.minY - pixels.minY)
+        ctx.scaleBy(x: crop.width / canvas.width, y: crop.height / canvas.height)
+        for cover in covers {
+            draw(cover, model: model, in: ctx, includeMeasure: false, shown: [], effectPixels: pixels)
+        }
+        return ctx.makeImage()
     }
 
     private static func drawSpotlights(_ holes: [CGRect], canvas: CGSize, ctx: CGContext) {

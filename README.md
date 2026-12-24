@@ -345,6 +345,7 @@ sequenceDiagram
 | `Sources/PictorCore` | 纯逻辑（Swift 6 语言模式）：快捷键表、屏幕坐标和选区几何、标注文档、工具条摆放、文件名、保留期、敏感信息识别、识别结果拼行、翻译方向和语言包进度、颜色格式、历史索引、录制范围和暂停时间轴、GIF 抽帧和剪辑、按键显示、长图拼接、美化和外壳排版、像素对比 |
 | `Sources/Pictor` | 菜单栏 App（AppKit + SwiftUI）：截图采集、遮罩和工具条、标注绘制、输出、贴图、缩略图、识别面板、历史窗口、录屏和录音、预览和剪辑、屏幕标注、长截图、美化和带壳、对比窗口、设置、欢迎页 |
 | `Tests/PictorCoreTests` | Core 的单元测试（Swift Testing） |
+| `Tests/PictorTests` | 标注画出来的像素对不对（打码、放大镜） |
 | `Resources` | Info.plist、图标、中英文案 |
 | `scripts` | 编译拼包、安装、隐私扫描、发版前的安装包检查、生成图标 |
 | `docs` | 需求文档、任务单、自测记录 |

@@ -8,8 +8,6 @@ final class CanvasModel {
     let baseImage: CGImage
     let scale: CGFloat
     var document: AnnotationDocument
-    private var pixelatedCache: CGImage?
-    private var blurredCache: CGImage?
     private static let ciContext = CIContext(options: [.cacheIntermediates: false])
 
     init(baseImage: CGImage, scale: CGFloat, document: AnnotationDocument? = nil) {
@@ -26,28 +24,20 @@ final class CanvasModel {
             .intersection(CGRect(x: 0, y: 0, width: baseImage.width, height: baseImage.height))
     }
 
-    var pixelated: CGImage {
-        if let pixelatedCache { return pixelatedCache }
-        let block = max(8, 9 * scale)
+    /// 整张底图打成马赛克。算不出来是 nil，画的时候涂灰（见 AnnotationRenderer.drawEffect），不拿原图顶替。
+    private(set) lazy var pixelated: CGImage? = {
         let input = CIImage(cgImage: baseImage)
         let filter = CIFilter(name: "CIPixellate", parameters: [
-            kCIInputImageKey: input.clampedToExtent(), kCIInputScaleKey: block,
+            kCIInputImageKey: input.clampedToExtent(), kCIInputScaleKey: max(8, 9 * scale),
             kCIInputCenterKey: CIVector(x: 0, y: 0),
         ])
-        let output = filter?.outputImage?.cropped(to: input.extent)
-        let image = output.flatMap { Self.ciContext.createCGImage($0, from: input.extent) } ?? baseImage
-        pixelatedCache = image
-        return image
-    }
+        return filter?.outputImage.flatMap { Self.ciContext.createCGImage($0.cropped(to: input.extent), from: input.extent) }
+    }()
 
-    var blurred: CGImage {
-        if let blurredCache { return blurredCache }
+    /// 整张底图模糊。算不出来同样是 nil。
+    private(set) lazy var blurred: CGImage? = {
         let input = CIImage(cgImage: baseImage)
-        let output = input.clampedToExtent()
-            .applyingGaussianBlur(sigma: Double(7 * scale))
-            .cropped(to: input.extent)
-        let image = Self.ciContext.createCGImage(output, from: input.extent) ?? baseImage
-        blurredCache = image
-        return image
-    }
+        let output = input.clampedToExtent().applyingGaussianBlur(sigma: Double(7 * scale)).cropped(to: input.extent)
+        return Self.ciContext.createCGImage(output, from: input.extent)
+    }()
 }

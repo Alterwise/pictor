@@ -17,5 +17,7 @@ let package = Package(
             swiftSettings: [.swiftLanguageMode(.v5)]
         ),
         .testTarget(name: "PictorCoreTests", dependencies: ["PictorCore"]),
+        // 标注画出来的像素对不对（打码、放大镜），要用到 App 里的渲染代码。
+        .testTarget(name: "PictorTests", dependencies: ["Pictor", "PictorCore"], swiftSettings: [.swiftLanguageMode(.v5)]),
     ]
 )

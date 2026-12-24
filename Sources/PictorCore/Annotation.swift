@@ -98,6 +98,16 @@ public struct Annotation: Identifiable, Equatable, Sendable {
         self.shape = shape
         self.style = style
     }
+
+    /// 是不是用来遮内容的：马赛克、模糊（拖框或画笔），填充的方框、椭圆。
+    /// 遮住的内容在放大镜里也要遮住，不管谁先画、谁后画。
+    public var hidesContent: Bool {
+        switch shape {
+        case .mosaic, .blur, .mosaicBrush, .blurBrush: return true
+        case .rectangle, .ellipse: return style.filled
+        default: return false
+        }
+    }
 }
 
 /// 标注的几何：命中判断、序号圆的大小。
