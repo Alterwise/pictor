@@ -346,7 +346,7 @@ sequenceDiagram
 | `Sources/Pictor` | The menu bar app (AppKit + SwiftUI): capture, overlay and toolbar, annotation drawing, output, pins, thumbnail, recognition panel, history window, screen and audio recording, preview and trimming, drawing on screen, scrolling capture, beautify and frames, compare window, settings, welcome window |
 | `Tests/PictorCoreTests` | Unit tests for Core (Swift Testing) |
 | `Resources` | Info.plist, icon, Chinese and English strings |
-| `scripts` | Build and bundle, install, privacy check, icon generation |
+| `scripts` | Build and bundle, install, privacy check, package check before a release, icon generation |
 | `docs` | Spec, tickets, self-test notes (in Chinese) |
 
 ## Development

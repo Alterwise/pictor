@@ -1,6 +1,6 @@
 #!/bin/bash
 # 发版：按 VERSION 文件的版本号，编通用二进制（Apple 芯片 + Intel）、临时签名、打 zip 并算 SHA-256，
-# 先跑个人信息检查和单测，再 push，最后用 gh 建 GitHub Release（标签 v<版本号>），上传 zip 和校验和文件。
+# 先跑个人信息检查和单测，打包前后各检查一次安装包，再 push，最后用 gh 建 GitHub Release（标签 v<版本号>），上传 zip 和校验和文件。
 #
 # 发版说明写在 docs/release-notes/v<版本号>.md，发版时在末尾补上校验和。
 #
@@ -21,7 +21,7 @@ if [[ -n "$(git status --porcelain)" ]]; then
     exit 1
 fi
 if [[ ! -f "$NOTES_SOURCE" ]]; then
-    echo "没有发版说明 $NOTES_SOURCE。"
+    echo "没有发版说明 ${NOTES_SOURCE}。"
     exit 1
 fi
 if gh release view "$TAG" >/dev/null 2>&1; then
@@ -39,7 +39,7 @@ BUILD_NUMBER=$(git rev-list --count HEAD)
 if [[ "${PICTOR_REUSE_BUILD:-0}" == "1" ]]; then
     BUILT=$(defaults read "$PWD/$APP/Contents/Info.plist" CFBundleVersion 2>/dev/null || echo none)
     [[ "$BUILT" == "$BUILD_NUMBER" ]] || { echo "$APP 不是当前提交构建的（构建号 ${BUILT}，应为 ${BUILD_NUMBER}）"; exit 1; }
-    echo "==> 复用 $APP（构建号 ${BUILT}）"
+    echo "==> 复用 ${APP}（构建号 ${BUILT}）"
 else
     echo "==> 构建通用二进制"
     DEVELOPER_DIR=${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer} ./scripts/build-app.sh
@@ -50,12 +50,15 @@ codesign -d -r- "$APP" 2>&1 | grep -q "designated => identifier \"$BUNDLE_ID\"" 
 ARCHS=$(lipo -archs "$APP/Contents/MacOS/Pictor")
 [[ "$ARCHS" == *arm64* && "$ARCHS" == *x86_64* ]] || { echo "不是通用二进制：$ARCHS"; exit 1; }
 
+./scripts/check-package.sh "$APP"
+
 echo "==> 打包 $ZIP"
 rm -f "$ZIP" "$SUM"
 ditto -c -k --sequesterRsrc --keepParent "$APP" "$ZIP"
 (cd build && shasum -a 256 "Pictor-$VERSION.zip") > "$SUM"
 cat "$SUM"
 HASH=$(cut -d' ' -f1 "$SUM")
+./scripts/check-package.sh "$ZIP"
 
 echo "==> push"
 git push origin HEAD

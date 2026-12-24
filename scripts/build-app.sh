@@ -41,6 +41,8 @@ echo "==> 拼装 $APP"
 rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN_DIR/Pictor" "$APP/Contents/MacOS/Pictor"
+# 去掉调试符号：里面记着源码和编译中间文件在本机的完整路径。要在签名之前做，签完再改签名就失效了。
+strip -S -no_code_signature_warning "$APP/Contents/MacOS/Pictor"
 sed -e "s/__VERSION__/$VERSION/" -e "s/__BUILD__/$BUILD_NUMBER/" Resources/Info.plist > "$APP/Contents/Info.plist"
 cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
 # 「关于」页上作者的微信二维码。

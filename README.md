@@ -346,7 +346,7 @@ sequenceDiagram
 | `Sources/Pictor` | 菜单栏 App（AppKit + SwiftUI）：截图采集、遮罩和工具条、标注绘制、输出、贴图、缩略图、识别面板、历史窗口、录屏和录音、预览和剪辑、屏幕标注、长截图、美化和带壳、对比窗口、设置、欢迎页 |
 | `Tests/PictorCoreTests` | Core 的单元测试（Swift Testing） |
 | `Resources` | Info.plist、图标、中英文案 |
-| `scripts` | 编译拼包、安装、隐私扫描、生成图标 |
+| `scripts` | 编译拼包、安装、隐私扫描、发版前的安装包检查、生成图标 |
 | `docs` | 需求文档、任务单、自测记录 |
 
 ## 开发
