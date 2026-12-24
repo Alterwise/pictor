@@ -1,4 +1,5 @@
 import AppKit
+import AppUpdater
 import PictorCore
 import SwiftUI
 
@@ -21,13 +22,23 @@ enum Snapshots {
         guard let defaults = UserDefaults(suiteName: suiteName) else { return }
         defaults.removePersistentDomain(forName: suiteName)
         let settings = AppSettings(defaults: defaults)
-        let context = SettingsContext(settings: settings, permission: permission, onRecordingChanged: { _ in })
+        let context = SettingsContext(settings: settings, permission: permission, updates: sampleUpdates(defaults), onRecordingChanged: { _ in })
         for tab in SettingsTab.allCases {
             for (appearance, name) in [(NSAppearance.Name.aqua, "light"), (.darkAqua, "dark")] {
                 let window = ScreenshotWindow(contentRect: .zero, styleMask: [.titled, .closable], backing: .buffered, defer: false)
                 window.appearance = NSAppearance(named: appearance)
                 SettingsWindowController.configure(window, context: context, selected: tab)
                 write(WindowCapture.png(of: window), "settings-\(tab.rawValue)-\(name)-\(language)", directory)
+            }
+        }
+
+        let notes = ["zh-Hans": "- 可以检查更新了，点「更新」会自己下载、校验、替换并重新打开。\n- 长截图滚得更稳。",
+                     "en": "- Pictor can now update itself: it downloads, checks and installs the new version, then reopens.\n- Scrolling capture is more reliable."]
+        for preview in UpdatePreview.allCases {
+            for (appearance, name) in [(NSAppearance.Name.aqua, "light"), (.darkAqua, "dark")] {
+                let window = preview.window(updates: sampleUpdates(defaults), notes: notes, type: ScreenshotWindow.self)
+                window.appearance = NSAppearance(named: appearance)
+                write(WindowCapture.png(of: window), "update-\(preview.rawValue)-\(name)-\(language)", directory)
             }
         }
 
@@ -41,6 +52,10 @@ enum Snapshots {
         for (name, shot) in ArrowShots.all() { write(shot, name, directory) }
         write(toolbarShot(tool: .arrow, settings: settings), "toolbar-arrow-\(language)", directory)
         defaults.removePersistentDomain(forName: suiteName)
+    }
+
+    private static func sampleUpdates(_ defaults: UserDefaults) -> UpdateController {
+        UpdateController(options: Updates.options, localization: Updates.localization, defaults: defaults)
     }
 
     /// 识别面板里语言包提示的几种状态。用假的进度，不调系统翻译、不碰剪贴板和语言包。

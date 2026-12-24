@@ -71,6 +71,11 @@ for package in "$@"; do
     checked=0
     while IFS= read -r -d '' file; do
         scan_file "$file" "${file#"$tree"/}"
+        # 调试编译的 App 能把更新地址改到本机（测试用），这种包不能发。
+        if LC_ALL=C grep -aqF -e "update.debug" -- "$file"; then
+            echo "  [调试编译] ${file#"$tree"/}：带着测试用的更新入口，要用 release 编译"
+            problems=$((problems + 1))
+        fi
         checked=$((checked + 1))
     done < <(find "$tree" -type f -print0)
     [[ $checked -gt 0 ]] || { echo "$package 里没有文件。"; exit 1; }

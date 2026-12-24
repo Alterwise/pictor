@@ -1,4 +1,5 @@
 import AppKit
+import AppUpdater
 import PictorCore
 
 /// 菜单栏图标和菜单：功能按分组列出，旁边显示快捷键；还没做好的功能灰显并标「第 N 期」。
@@ -7,6 +8,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     private let permission: ScreenPermission
     private let settings: AppSettings
+    private let updates: UpdateController
     private let menu = NSMenu()
 
     var onShowOnboarding: (() -> Void)?
@@ -20,9 +22,10 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     var onTogglePause: (() -> Void)?
     private var indicator: RecordingIndicator?
 
-    init(permission: ScreenPermission, settings: AppSettings) {
+    init(permission: ScreenPermission, settings: AppSettings, updates: UpdateController) {
         self.permission = permission
         self.settings = settings
+        self.updates = updates
         super.init()
         statusItem.button?.image = StatusIcon.make()
         statusItem.button?.toolTip = "Pictor"
@@ -119,6 +122,12 @@ final class StatusItemController: NSObject, NSMenuDelegate {
         settingsItem.target = self
         settingsItem.image = symbol("gearshape")
         menu.addItem(settingsItem)
+        // 查到新版以后，这一项直接写新版本号。
+        let title = updates.availableVersion.map { L10n.format("menu.updateAvailable", $0) } ?? L10n.text("menu.checkForUpdates")
+        let update = NSMenuItem(title: title, action: #selector(checkForUpdates), keyEquivalent: "")
+        update.target = self
+        update.image = symbol("arrow.down.circle")
+        menu.addItem(update)
         let about = NSMenuItem(title: L10n.text("menu.about"), action: #selector(showAbout), keyEquivalent: "")
         about.target = self
         about.image = symbol("info.circle")
@@ -164,5 +173,6 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     }
     @objc private func showOnboarding() { onShowOnboarding?() }
     @objc private func showSettings() { onShowSettings?() }
+    @objc private func checkForUpdates() { updates.checkNow() }
     @objc private func showAbout() { onShowAbout?() }
 }

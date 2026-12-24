@@ -22,7 +22,7 @@
 </p>
 
 <p align="center">
-  <sub>Free and open source · About 3 MB · No network, no data collection · Apple silicon and Intel · macOS 15 or later</sub>
+  <sub>Free and open source · About 3 MB · Online only to check for updates, no data collection · Apple silicon and Intel · macOS 15 or later</sub>
 </p>
 
 <br>
@@ -202,7 +202,7 @@ Requires macOS 15 or later. Works on Apple silicon and Intel (Intel hasn’t bee
    ```
 3. On your first capture, follow the welcome window and turn on Pictor under Privacy & Security › Screen & System Audio Recording (other permissions are listed under Permission below).
 
-**Updating**: quit Pictor, replace it in Applications with the new version and open it. No new permission is needed.
+**Updating**: Pictor tells you when there’s a new version. Click Update and it downloads, checks and installs it, then reopens; no new permission is needed. You can also choose Check for Updates… from the menu at any time. Versions up to 0.1.7 can’t do this, so update once by hand: quit Pictor, replace it in Applications with the new version and open it.
 
 You can also build and install locally (needs Xcode):
 
@@ -245,7 +245,10 @@ If both use the same shortcuts, one key press triggers both. Quit the other tool
 In Pictures/Pictor by default. Change it in Settings › Saving, where you can also move old files to the Trash or turn on automatic cleanup.
 
 **Does Pictor upload my captures?**
-No. Pictor doesn’t use the network; images stay on your Mac.
+No. Images stay on your Mac.
+
+**Does Pictor go online?**
+For one thing only: updates. At most once a day Pictor asks GitHub whether there’s a new version, and it downloads the new version from there when you click Update. It sends no device or personal information and has no analytics, and captures and recordings never leave your Mac. To stop it, turn off “Check for updates automatically” in Settings › General; after that Pictor goes online only when you choose Check for Updates…. What exactly is sent is described in [docs/updates.md](docs/updates.md) (Chinese).
 
 ## How it works
 
@@ -336,6 +339,7 @@ sequenceDiagram
 - **Scrolling capture lines up rows.** The area is captured about 10 times a second and each row gets a fingerprint (the moving scroll bar on the right is skipped, and single-color rows count as 0 and are ignored). ScrollStitcher in Core first finds the rows at the top and bottom that stay identical — the fixed bars — then finds how far the middle moved, and adds only the newly revealed rows. If no shift lines up, it reports a mismatch instead of forcing it. Auto Scroll posts pixel-precise scroll events with CGEvent and stops after two steps with nothing new.
 - **Beautify, frames and compare do their layout in Core.** Canvas size, image position and the screen area of each frame come from BeautifyLayout and DeviceFrameLayout, which have hand-checked unit tests; the app just draws to that layout, with the same drawing code for preview and export (the preview uses a smaller copy so it stays quick). Compare turns both images into RGBA pixels, and PixelDiff compares them aligned at the top-left, marking a pixel red when any channel differs by more than the tolerance.
 - **Updates keep the permission.** The app is ad-hoc signed with a designated requirement that only checks the bundle ID. macOS ties privacy permissions to the designated requirement, so Screen Recording permission survives a rebuild and reinstall.
+- **Updates must be signed.** Each release comes with a manifest signed with Ed25519 that lists the version, download size and SHA-256; the public key is built into the app and checked with CryptoKit. Only higher versions install, and the download address and every redirect must be on GitHub. After unpacking, the bundle ID and code signature are checked too; only then do the old and new versions swap places (a single step on APFS), and if the new version doesn't open, the old one comes back. Details, releasing and key handling are in [docs/updates.md](docs/updates.md) (Chinese).
 - **Apple frameworks only.** No third-party dependencies and no Xcode project: the whole thing is one Swift package, and a script assembles the executable into an .app, builds it as a universal binary and signs it.
 
 ### Code layout
@@ -344,17 +348,23 @@ sequenceDiagram
 |---|---|
 | `Sources/PictorCore` | Pure logic (Swift 6 language mode): shortcut table, screen coordinates and selection geometry, annotation document, toolbar placement, file names, retention, sensitive text detection, line joining, translation direction and language pack progress, color formats, history index, recording area and pause timeline, GIF frame plan and trimming, key display, scroll stitching, beautify and frame layout, pixel compare |
 | `Sources/Pictor` | The menu bar app (AppKit + SwiftUI): capture, overlay and toolbar, annotation drawing, output, pins, thumbnail, recognition panel, history window, screen and audio recording, preview and trimming, drawing on screen, scrolling capture, beautify and frames, compare window, settings, welcome window |
+| `Sources/AppUpdater` | Checking for and installing updates (the same code as in Tessera); switches and the public key are in `Sources/Pictor/Updates.swift` |
+| `Sources/UpdateSigner` | Release tool, not part of the app: creates the signing key and signs the update manifest |
 | `Tests/PictorCoreTests` | Unit tests for Core (Swift Testing) |
 | `Tests/PictorTests` | Pixel tests for drawn annotations (redaction, magnifier) |
+| `Tests/AppUpdaterTests` | Updates: signatures, version comparison, unpacking, downloads, replacing and rolling back |
 | `Resources` | Info.plist, icon, Chinese and English strings |
-| `scripts` | Build and bundle, install, privacy check, package check before a release, icon generation |
-| `docs` | Spec, tickets, self-test notes (in Chinese) |
+| `scripts` | Build and bundle, install, the update signing key and end-to-end update test, privacy check, package check before a release, icon generation |
+| `docs` | Spec, tickets, self-test notes, updates and key handling (in Chinese) |
 
 ## Development
 
 ```bash
 # Unit tests (pure logic: selection and coordinates, annotation document, shortcuts, file names, retention and more)
 DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test --scratch-path .build-xcode
+
+# Test updating end to end (a real update in a temporary folder; the installed app isn't touched)
+./scripts/test-update.sh
 
 # Build for this Mac only, for quick runs
 PICTOR_NATIVE=1 ./scripts/build-app.sh

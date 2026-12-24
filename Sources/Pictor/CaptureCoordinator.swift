@@ -48,6 +48,14 @@ final class CaptureCoordinator {
 
     var isBusy: Bool { session != nil || starting }
 
+    /// 现在退出会不会打断用户、丢掉没存的东西。安装更新前要等它变成 false。
+    var isInUse: Bool {
+        if isBusy || countdown.isRunning || recording.isActive || audio.isActive || scroll.state != .idle || annotator.isActive { return true }
+        if beautify.model != nil || preview.isOpen { return true }
+        // 贴图退出后就没了。用户自己点「更新」时窗口里说明过；不问就装的话，要等他关掉。
+        return Updates.options.installsWithoutAsking && pins.count > 0
+    }
+
     func perform(_ action: HotkeyAction) {
         switch action {
         case .areaCapture: start(.area)

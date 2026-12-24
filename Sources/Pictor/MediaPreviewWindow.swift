@@ -8,6 +8,7 @@ import SwiftUI
 @MainActor
 final class MediaPreviewController: NSObject, NSWindowDelegate {
     private var windows: [NSWindow] = []
+    var isOpen: Bool { !windows.isEmpty }
     var onSaved: ((URL) -> Void)?
 
     func open(_ url: URL, kind: ThumbnailController.Kind) {

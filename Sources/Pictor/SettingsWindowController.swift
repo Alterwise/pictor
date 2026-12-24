@@ -1,4 +1,5 @@
 import AppKit
+import AppUpdater
 import SwiftUI
 
 /// 设置窗口：顶上工具栏一页一个图标，窗口标题是当前页的名字，跟系统自带 App 的设置窗口一样。
@@ -8,9 +9,9 @@ final class SettingsWindowController {
     private var window: NSWindow?
 
     init(settings: AppSettings, permission: ScreenPermission,
-         onRecordingChanged: @escaping (Bool) -> Void) {
+         updates: UpdateController, onRecordingChanged: @escaping (Bool) -> Void) {
         context = SettingsContext(settings: settings, permission: permission,
-                                  onRecordingChanged: onRecordingChanged)
+                                  updates: updates, onRecordingChanged: onRecordingChanged)
     }
 
     /// 打开设置窗口；tab 不为空时切到那一页（比如菜单里的「关于 Tessera」打开关于页）。

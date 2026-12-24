@@ -22,7 +22,7 @@
 </p>
 
 <p align="center">
-  <sub>免费开源 · 约 3 MB · 不联网，不收集数据 · Apple 芯片和 Intel 芯片 · macOS 15 或更新</sub>
+  <sub>免费开源 · 约 3 MB · 只在检查更新时联网，不收集数据 · Apple 芯片和 Intel 芯片 · macOS 15 或更新</sub>
 </p>
 
 <br>
@@ -202,7 +202,7 @@
    ```
 3. 第一次截图时按欢迎页的提示，到「隐私与安全 › 录屏与系统录音」打开 Pictor（其他权限见下面「授权」）。
 
-**更新**：退出 Pictor，用新版替换「应用程序」里的旧版再打开，不用重新授权。
+**更新**：有新版时 Pictor 会提示，点「更新」就行，它自己下载、校验、替换并重新打开，不用重新授权。也可以随时点菜单里的「检查更新…」。0.1.7 及以前的版本没有这个功能，要手动更新一次：退出 Pictor，用新版替换「应用程序」里的旧版再打开。
 
 也可以本机编译安装（需要装好 Xcode）：
 
@@ -245,7 +245,10 @@ tccutil reset ScreenCapture io.github.maxiaoyancn.pictor
 默认在「图片/Pictor」，可以在「设置 › 保存」里换。那里也能把旧文件移到废纸篓，或者打开自动清理。
 
 **Pictor 会把截图传到网上吗？**
-不会。Pictor 不联网，图只存在你自己的电脑上。
+不会。图只存在你自己的电脑上。
+
+**Pictor 会联网吗？**
+会联网，只为一件事：检查更新。Pictor 每天最多一次去 GitHub 看有没有新版，点「更新」时从那里下载安装包。不发送任何设备或个人信息，没有统计；截图和录屏不会离开你的电脑。不想让它联网，在「设置 › 通用」里关掉「自动检查更新」，之后只有自己点「检查更新…」才会联网。具体发了什么见 [docs/updates.md](docs/updates.md#会发出什么)。
 
 ## 技术实现
 
@@ -336,6 +339,7 @@ sequenceDiagram
 - **长截图按行对齐。** 每秒约 10 帧采集选区，每一行算一个指纹（右边一条会动的滚动条不算，纯色行记 0、不参与比对）。Core 的 ScrollStitcher 先找出两帧顶上、底下一模一样的行当固定栏，再在中间找滚动的位移，只把新滚出来的几行接到下面；找不到能对上的位移就报「对不上」，不硬拼。自动滚动用 CGEvent 发像素级的滚动事件，连续两次没有新内容就停。
 - **美化、带壳和对比的排版在 Core。** 画布多大、图放哪、四种外壳的屏幕区域都由 BeautifyLayout、DeviceFrameLayout 算（有手算好的单元测试），App 只负责按排版画；预览和导出用同一份绘制代码，预览用缩小图画得快。对比时把两张图转成 RGBA 像素，PixelDiff 按左上角对齐逐像素比，任一通道差超过容差就标红。
 - **更新不用重新授权。** 临时签名（ad-hoc），签名的指定要求只认 Bundle ID。macOS 按指定要求认 App 的隐私权限，所以重新编译安装后录屏权限还在。
+- **更新包要过签名。** 每个版本附一份用 Ed25519 签过的更新说明，写着版本号、安装包大小和 SHA-256；公钥写在 App 里，用 CryptoKit 验。只装比现在高的版本，下载地址和每次跳转都只认 GitHub。解压后再查 Bundle ID 和代码签名，都对才和旧版互换位置（APFS 上一步完成），新版打不开就换回旧版。细节、发版和密钥管理见 [docs/updates.md](docs/updates.md)。
 - **只用 Apple 框架。** 没有第三方依赖，也没有 Xcode 工程文件：整个工程是一个 Swift Package，脚本把编出来的可执行文件拼成 .app，编成通用二进制并签名。
 
 ### 代码结构
@@ -344,17 +348,23 @@ sequenceDiagram
 |---|---|
 | `Sources/PictorCore` | 纯逻辑（Swift 6 语言模式）：快捷键表、屏幕坐标和选区几何、标注文档、工具条摆放、文件名、保留期、敏感信息识别、识别结果拼行、翻译方向和语言包进度、颜色格式、历史索引、录制范围和暂停时间轴、GIF 抽帧和剪辑、按键显示、长图拼接、美化和外壳排版、像素对比 |
 | `Sources/Pictor` | 菜单栏 App（AppKit + SwiftUI）：截图采集、遮罩和工具条、标注绘制、输出、贴图、缩略图、识别面板、历史窗口、录屏和录音、预览和剪辑、屏幕标注、长截图、美化和带壳、对比窗口、设置、欢迎页 |
+| `Sources/AppUpdater` | 检查更新和安装更新（和 Tessera 共用同一份）；开关和公钥在 `Sources/Pictor/Updates.swift` |
+| `Sources/UpdateSigner` | 发版工具，不进 App：生成签名密钥、签更新说明 |
 | `Tests/PictorCoreTests` | Core 的单元测试（Swift Testing） |
 | `Tests/PictorTests` | 标注画出来的像素对不对（打码、放大镜） |
+| `Tests/AppUpdaterTests` | 更新：签名、版本比较、解压、下载、替换和回退 |
 | `Resources` | Info.plist、图标、中英文案 |
-| `scripts` | 编译拼包、安装、隐私扫描、发版前的安装包检查、生成图标 |
-| `docs` | 需求文档、任务单、自测记录 |
+| `scripts` | 编译拼包、安装、更新的签名密钥和端到端测试、隐私扫描、发版前的安装包检查、生成图标 |
+| `docs` | 需求文档、任务单、自测记录、更新和密钥管理 |
 
 ## 开发
 
 ```bash
 # 单元测试（纯逻辑：选区和坐标、标注文档、快捷键、文件名、保留期等）
 DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer swift test --scratch-path .build-xcode
+
+# 端到端测试更新（在临时目录里真的更新一次，不碰装好的那份）
+./scripts/test-update.sh
 
 # 只编本机芯片，快速试跑
 PICTOR_NATIVE=1 ./scripts/build-app.sh

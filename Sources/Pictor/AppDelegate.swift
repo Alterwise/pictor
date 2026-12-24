@@ -1,4 +1,5 @@
 import AppKit
+import AppUpdater
 import PictorCore
 
 @MainActor
@@ -11,8 +12,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private lazy var history = HistoryStore(settings: settings)
     private lazy var historyWindow = HistoryWindowController(store: history)
     private lazy var onboarding = OnboardingWindowController(permission: permission)
+    private let updates = UpdateController(options: Updates.options, localization: Updates.localization)
     private lazy var settingsWindow = SettingsWindowController(
-        settings: settings, permission: permission,
+        settings: settings, permission: permission, updates: updates,
         onRecordingChanged: { [weak self] recording in
             self?.hotkeys.setSuspended(recording, for: .recording)
         })
@@ -48,7 +50,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             coordinator.reedit(image: image, scale: (NSScreen.main ?? NSScreen.screens[0]).backingScaleFactor, overwrite: url)
         }
 
-        let statusItem = StatusItemController(permission: permission, settings: settings)
+        let statusItem = StatusItemController(permission: permission, settings: settings, updates: updates)
         statusItem.onShowOnboarding = { [weak self] in self?.onboarding.show() }
         statusItem.onShowSettings = { [weak self] in self?.settingsWindow.show() }
         statusItem.onShowAbout = { [weak self] in self?.settingsWindow.show(selecting: .about) }
@@ -80,6 +82,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         registerHotkeys()
         settings.onShortcutsChanged = { [weak self] in self?.registerHotkeys() }
 
+        // 正在截图、标注、录屏、录音、长截图，或者开着美化、剪辑窗口时，不弹更新提示也不安装。
+        // 按着鼠标、开着对话框由 AppUpdater 自己看。
+        updates.isBusy = { [weak self] in self?.coordinator.isInUse == true }
+        updates.onUpdated = { version in Toast.show(L10n.format("update.done", version), lines: [], seconds: 4) }
+        updates.start()
+        // 端到端测试里只看更新，不查权限、不读截图文件夹，也不占快捷键。
+        guard !UpdateDebug.isActive else { return }
+
         // 没有录屏权限时快捷键用不了，先不占别的 App 的键；授权后自动注册。
         hotkeys.setSuspended(!permission.isGranted, for: .noPermission)
         permission.onChange = { [weak self] granted in
@@ -103,7 +113,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         hotkeys.setSuspended(settings.hotkeysPaused, for: .paused)
         var bindings = settings.shortcuts.activeBindings(upToPhase: AppInfo.deliveredPhase)
         if !coordinator.recording.isRecording { bindings[.pauseRecording] = nil }
-        hotkeys.register(bindings)
+        if !UpdateDebug.isActive { hotkeys.register(bindings) }
     }
 
     private func perform(_ action: HotkeyAction) {
