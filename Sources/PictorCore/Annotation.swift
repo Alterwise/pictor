@@ -99,13 +99,21 @@ public struct Annotation: Identifiable, Equatable, Sendable {
         self.style = style
     }
 
-    /// 是不是用来遮内容的：马赛克、模糊（拖框或画笔），填充的方框、椭圆。
-    /// 遮住的内容在放大镜里也要遮住，不管谁先画、谁后画。
+    /// 是不是专门用来遮内容的：马赛克、模糊（拖框或画笔），填充的方框、椭圆。
+    /// 这些不管画在放大镜前面还是后面、是不是压在放大镜上，遮住的内容在放大镜里都要遮住。
     public var hidesContent: Bool {
         switch shape {
         case .mosaic, .blur, .mosaicBrush, .blurBrush: return true
         case .rectangle, .ellipse: return style.filled
         default: return false
+        }
+    }
+
+    /// 画在取景范围里时，放大镜里要不要跟着出现。放大镜自己、聚光灯（压暗的是整张图）、测量标尺不算。
+    public var showsInMagnifier: Bool {
+        switch shape {
+        case .magnifier, .spotlight, .measureLine, .measureRect: return false
+        default: return true
         }
     }
 }

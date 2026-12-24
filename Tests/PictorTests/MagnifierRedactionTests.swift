@@ -1,10 +1,10 @@
-import CoreGraphics
+import AppKit
 import Foundation
 import PictorCore
 import Testing
 @testable import Pictor
 
-/// 放大镜不能露出已经遮住的内容：逐个像素比。
+/// 放大镜里看到的要和画布上那块看到的一样，遮住的内容不能露出来：逐个像素比。
 /// 底图每个像素非黑即白（看不出规律的花纹，当作要遮的字），所以「露出原文」就是和原图的像素一样。
 @MainActor
 struct MagnifierRedactionTests {
@@ -85,13 +85,24 @@ struct MagnifierRedactionTests {
         model.document.add(Self.covers[0].shape, style: Self.plain)
         model.document.crop(to: CGRect(x: 15, y: 15, width: 180, height: 180))
         Self.expectHidden(model, shift: 15)
-        // 打了码的那块整个裁到画布外面，放大镜里也还是码。
+    }
+
+    @Test func croppedAwayContentIsBlank() {
+        // 取景那块从中间裁开：裁掉的左半边留白，剩下的右半边位置、大小都不变。
+        let half = Self.model()
+        half.document.add(Self.lens, style: Self.plain)
+        half.document.crop(to: CGRect(x: 40, y: 0, width: 160, height: 200))
+        let image = CanvasExporter.image(of: half, includeMeasure: false)!
+        let seen = Self.lensPixels(image, center: CGPoint(x: 100, y: 140)), original = Self.originalPixels()
+        for (k, point) in Self.lensPoints.enumerated() where point.sourceX < 80 ? seen[k] != 255 : seen[k] != original[k] {
+            Issue.record("裁掉的没留白，或者剩下的变了：\(point)")
+            break
+        }
+        // 整块裁掉就全白。
         let away = Self.model()
         away.document.add(Self.lens, style: Self.plain)
-        away.document.add(Self.covers[0].shape, style: Self.plain)
-        let hidden = Self.lensPixels(away)
         away.document.crop(to: CGRect(x: 90, y: 90, width: 100, height: 100))
-        #expect(Self.difference(Self.lensPixels(away, shift: 90), hidden) <= 2)
+        #expect(Set(Self.lensPixels(away, shift: 90)) == [255])
     }
 
     @Test func missingEffectIsPaintedGrayInsteadOfShowingTheOriginal() {
@@ -131,13 +142,94 @@ struct MagnifierRedactionTests {
         #expect(Self.sameShare(left.map { seen[$0] }, left.map { original[$0] }) < 0.6, "盖住的一边不能是原图")
     }
 
-    @Test func otherAnnotationsAreNotMagnified() {
+    // MARK: - 画笔、箭头这些和画布上一样
+
+    /// 都画在取景那块里，不碰右下角的放大镜。
+    nonisolated static let marks: [Cover] = [
+        Cover(testDescription: "画笔", shape: .pen([CGPoint(x: 22, y: 30), CGPoint(x: 50, y: 45), CGPoint(x: 30, y: 55)]), style: ink),
+        Cover(testDescription: "荧光笔", shape: .highlighter([CGPoint(x: 22, y: 40), CGPoint(x: 58, y: 40)]), style: ink),
+        Cover(testDescription: "直线", shape: .line(from: CGPoint(x: 22, y: 25), to: CGPoint(x: 58, y: 50)), style: ink),
+        Cover(testDescription: "箭头", shape: .arrow(from: CGPoint(x: 25, y: 25), to: CGPoint(x: 55, y: 55)), style: ink),
+        Cover(testDescription: "方框", shape: .rectangle(CGRect(x: 28, y: 28, width: 24, height: 24)), style: ink),
+        Cover(testDescription: "椭圆", shape: .ellipse(CGRect(x: 28, y: 28, width: 24, height: 24)), style: ink),
+        Cover(testDescription: "文字", shape: .text(origin: CGPoint(x: 24, y: 30), string: "Abc", size: CGSize(width: 40, height: 20)), style: ink),
+        Cover(testDescription: "序号", shape: .counter(center: CGPoint(x: 40, y: 40), number: 1), style: ink),
+    ]
+    nonisolated static let ink = AnnotationStyle(color: .blue, lineWidth: 6, fontSize: 16)
+
+    @Test(arguments: marks) func marksOnTheSourceLookTheSameInTheMagnifier(_ mark: Cover) {
+        for markFirst in [true, false] {
+            let model = Self.model()
+            if markFirst { model.document.add(mark.shape, style: mark.style) }
+            model.document.add(Self.lens, style: Self.plain)
+            if !markFirst { model.document.add(mark.shape, style: mark.style) }
+            Self.expectMatchesCanvas(model)
+            #expect(Self.lensPixels(model) != Self.originalPixels(), "画在取景范围里的要一起放大")
+        }
+    }
+
+    @Test func penHidingHalfOfTheTextStaysHidden() {
+        for penFirst in [true, false] {
+            let model = Self.model()
+            // 竖着一笔，盖住左半边。
+            let pen = AnnotationShape.pen([CGPoint(x: 20, y: 10), CGPoint(x: 20, y: 80)])
+            let style = AnnotationStyle(color: .black, lineWidth: 40, fontSize: 16)
+            if penFirst { model.document.add(pen, style: style) }
+            model.document.add(Self.lens, style: Self.plain)
+            if !penFirst { model.document.add(pen, style: style) }
+            Self.expectLeftHalfHidden(model)
+            model.document.undo()
+            model.document.redo()
+            Self.expectLeftHalfHidden(model)
+        }
+    }
+
+    @Test func highlighterTintsWithoutHiding() {
         let model = Self.model()
-        model.document.add(.rectangle(CGRect(x: 25, y: 25, width: 30, height: 30)), style: Self.plain)
-        model.document.add(.ellipse(CGRect(x: 25, y: 25, width: 30, height: 30)), style: Self.plain)
+        model.document.add(.highlighter([CGPoint(x: 0, y: 40), CGPoint(x: 80, y: 40)]), style: AnnotationStyle(color: .blue, lineWidth: 60, fontSize: 16))
         model.document.add(Self.lens, style: Self.plain)
-        model.document.add(.arrow(from: CGPoint(x: 25, y: 25), to: CGPoint(x: 55, y: 55)), style: Self.plain)
-        Self.expectUntouched(model)
+        Self.expectMatchesCanvas(model)
+        for (seen, original) in zip(Self.lensPixels(model), Self.originalPixels()) where original == 0 ? seen != 0 : !(120...160).contains(seen) {
+            Issue.record("黑字应该还是黑的，白底应该染上颜色：原来 \(original)，现在 \(seen)")
+            break
+        }
+    }
+
+    @Test func orderIsTheSameAsOnTheCanvas() {
+        // 画笔上面再盖马赛克、马赛克上面再写字，叠起来要和画布上一样。
+        let model = Self.model()
+        model.document.add(.pen([CGPoint(x: 22, y: 30), CGPoint(x: 58, y: 30)]), style: Self.ink)
+        model.document.add(.mosaic(CGRect(x: 15, y: 15, width: 30, height: 50)), style: Self.plain)
+        model.document.add(Self.lens, style: Self.plain)
+        model.document.add(.arrow(from: CGPoint(x: 25, y: 50), to: CGPoint(x: 55, y: 50)), style: Self.ink)
+        Self.expectMatchesCanvas(model)
+    }
+
+    @Test func marksOnTopOfTheMagnifierAreNotMagnifiedAgain() {
+        // 刚画出来的放大镜盖在取景的地方，在上面画圈是圈放大后的字，圈不能在放大镜里再出现一个更大的。
+        let center = CGPoint(x: 40, y: 40), ring = AnnotationShape.ellipse(CGRect(x: 25, y: 25, width: 30, height: 30))
+        let model = Self.model()
+        model.document.add(.magnifier(source: Self.source, center: center, zoom: 2), style: Self.plain)
+        let before = Self.lensPixels(model, center: center)
+        model.document.add(ring, style: Self.ink)
+        let after = Self.lensPixels(model, center: center)
+        // 圈的半径 30 像素、线宽 12 像素；离圈远一点的地方都不该变。
+        let changed = Self.lensPoints.indices.filter { k in
+            let distance = hypot(Double(Self.lensPoints[k].dx) + 0.5, Double(Self.lensPoints[k].dy) + 0.5)
+            return abs(distance - 30) > 8 && before[k] != after[k]
+        }
+        #expect(changed.isEmpty, "圈以外的地方变了 \(changed.count) 个像素")
+        #expect(before != after)
+    }
+
+    @Test func spotlightMeasureAndOtherMagnifiersAreNotMagnified() {
+        let model = Self.model()
+        model.document.add(.magnifier(source: Self.source, center: CGPoint(x: 40, y: 40), zoom: 1.2), style: Self.plain)
+        model.document.add(.measureLine(from: CGPoint(x: 22, y: 40), to: CGPoint(x: 58, y: 40)), style: Self.ink)
+        model.document.add(.measureRect(CGRect(x: 25, y: 25, width: 30, height: 30)), style: Self.ink)
+        model.document.add(.spotlight(CGRect(x: 0, y: 150, width: 20, height: 20)), style: Self.ink)
+        model.document.add(Self.lens, style: Self.plain)
+        #expect(Self.lensPixels(CanvasExporter.image(of: model, includeMeasure: true)!) == Self.originalPixels())
     }
 
     // MARK: - 编辑时看到的和导出的一样
@@ -180,6 +272,33 @@ struct MagnifierRedactionTests {
         // 刚画出来的放大镜就盖在取景的地方，圆心 (40, 40)。
         #expect(Self.lensPixels(live, center: CGPoint(x: 40, y: 40)) == Self.lensPixels(model, center: CGPoint(x: 40, y: 40)))
         #expect(Self.sameShare(Self.lensPixels(live, center: CGPoint(x: 40, y: 40)), Self.originalPixels()) < 0.6)
+    }
+
+    @Test func drawingWithThePenUpdatesTheMagnifierLive() {
+        let model = Self.model()
+        model.document.add(Self.lens, style: Self.plain)
+        let controller = CanvasController(model: model, settings: Self.settings())
+        controller.tool = .pen
+        #expect(controller.mouseDown(at: CGPoint(x: 22, y: 30), clickCount: 1, shift: false))
+        controller.mouseDragged(to: CGPoint(x: 58, y: 50), shift: false)
+        let live = Self.lensPixels(Self.onScreen(controller))
+        controller.mouseUp(at: CGPoint(x: 58, y: 50), shift: false)
+        #expect(live != Self.originalPixels())
+        #expect(live == Self.lensPixels(model))
+        // 拖走这一笔，放大镜里跟着没了。
+        controller.tool = nil
+        #expect(controller.mouseDown(at: CGPoint(x: 40, y: 40), clickCount: 1, shift: false))
+        controller.mouseDragged(to: CGPoint(x: 40, y: 120), shift: false)
+        #expect(Self.lensPixels(Self.onScreen(controller)) == Self.originalPixels())
+    }
+
+    @Test func textBeingEditedIsHiddenInBothPlaces() {
+        let model = Self.model()
+        let id = model.document.add(.text(origin: CGPoint(x: 24, y: 30), string: "Abc", size: CGSize(width: 40, height: 20)), style: Self.ink)
+        model.document.add(Self.lens, style: Self.plain)
+        let controller = CanvasController(model: model, settings: Self.settings())
+        controller.hiddenWhileEditing = id
+        #expect(Self.lensPixels(Self.onScreen(controller)) == Self.originalPixels())
     }
 
     // MARK: - 比像素
@@ -240,8 +359,11 @@ struct MagnifierRedactionTests {
                             space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
         ctx.translateBy(x: 0, y: size.height * scale)
         ctx.scaleBy(x: scale, y: -scale)
+        let previous = NSGraphicsContext.current
+        NSGraphicsContext.current = NSGraphicsContext(cgContext: ctx, flipped: true)
         AnnotationRenderer.drawBase(controller.model, in: ctx)
         controller.draw(in: ctx)
+        NSGraphicsContext.current = previous
         return ctx.makeImage()!
     }
 

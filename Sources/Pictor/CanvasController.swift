@@ -219,8 +219,8 @@ final class CanvasController {
         if let hiddenWhileEditing { hidden.insert(hiddenWhileEditing) }
         let live = liveEditedShape(for: interaction)
         if let live { hidden.insert(live.0) }
-        // 画布上现在看得到的全部标注：拖动中的按拖到的位置算，正在画的那笔也算。放大镜照这个遮，和松手后导出的一样。
-        var shown = model.document.items
+        // 画布上现在看得到的全部标注：拖动中的按拖到的位置算，正在画的那笔也算。放大镜照这个画，和松手后导出的一样。
+        var shown = model.document.items.filter { $0.id != hiddenWhileEditing }
         if let (id, shape) = live, let index = shown.firstIndex(where: { $0.id == id }) { shown[index].shape = shape }
         var creating: Annotation?
         var cropPreview: CGRect?
