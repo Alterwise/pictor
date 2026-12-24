@@ -46,6 +46,9 @@ public final class UpdateController {
         /// 下载好了，等用户手上的操作结束。
         case waiting
         case installing
+        /// 没查成。以前查到过的新版还留着。
+        case checkFailed(UpdateError)
+        /// 查到了但装不了，或者没装成。
         case failed(UpdateError)
     }
 
@@ -72,6 +75,8 @@ public final class UpdateController {
     @ObservationIgnored private let store: UpdateStore
     @ObservationIgnored private let http: UpdateHTTP
     @ObservationIgnored private var task: Task<Void, Never>?
+    /// 等用户忙完再弹窗。他自己先打开看过、关掉了，就不用再弹。
+    @ObservationIgnored private var announcement: Task<Void, Never>?
     /// 这次检查的结果要不要给用户看（手动检查的）。
     @ObservationIgnored private var reportsResult = false
     @ObservationIgnored private var timer: Timer?
@@ -108,7 +113,7 @@ public final class UpdateController {
         case .none: break
         case let .installed(version):
             store.failedVersion = nil
-            onUpdated(version)
+            if !UpdateDebug.isActive { onUpdated(version) }
         case let .restored(version):
             store.failedVersion = version
             phase = .failed(.launchFailed)
@@ -135,8 +140,8 @@ public final class UpdateController {
     /// 菜单里的「检查更新…」。以前查到过新版也重新问一次，可能又出了更新的。
     public func checkNow() {
         switch phase {
-        case .idle, .upToDate, .failed, .available:
-            offer = nil
+        case .idle, .upToDate, .checkFailed, .failed, .available:
+            announcement?.cancel()
             phase = .checking
             check(manually: true)
         case .checking, .downloading, .waiting, .installing: break
@@ -170,10 +175,10 @@ public final class UpdateController {
                 guard !Task.isCancelled else { return }
                 task = nil
                 let error = error as? UpdateError ?? .server
-                UpdateDebug.record(.failed(error))
+                UpdateDebug.record(.checkFailed(error))
                 // 没连上网的不算查过，下一个半小时再试。
                 if error.neverReachedServer { store.lastCheck = previousCheck }
-                if reportsResult { phase = .failed(error) }
+                if reportsResult { phase = .checkFailed(error) }
             }
         }
     }
@@ -198,9 +203,12 @@ public final class UpdateController {
     /// 不是用户点出来的结果：等他手上没事了再提示，窗口不抢键盘焦点。
     private func presentWhenIdle() {
         let expected = phase
-        Task {
-            while isUserBusy { try? await Task.sleep(for: .seconds(1)) }
-            guard phase == expected else { return }
+        announcement?.cancel()
+        announcement = Task {
+            while isUserBusy {
+                do { try await Task.sleep(for: .seconds(1)) } catch { return }
+            }
+            guard !Task.isCancelled, phase == expected else { return }
             if phase == .available, options.installsWithoutAsking, canReplace { install() } else { window.show(activating: false) }
         }
     }
@@ -230,6 +238,7 @@ public final class UpdateController {
     /// 关窗口，或者点「以后再说」「好」「取消」。正在下载的停掉；查到的新版留在菜单里，明天再提示。
     func close() {
         window.close()
+        announcement?.cancel()
         // 正在校验和换文件，停不下来：窗口关了，装好照样重新打开。
         guard phase != .installing else { return }
         stop()
@@ -241,7 +250,7 @@ public final class UpdateController {
         guard let offer else { return }
         switch phase {
         case .downloading, .waiting, .installing: return
-        case .idle, .checking, .upToDate, .available, .failed: stop()
+        case .idle, .checking, .upToDate, .available, .checkFailed, .failed: stop()
         }
         phase = .downloading(0)
         task = Task {
@@ -283,18 +292,23 @@ public final class UpdateController {
             // 助手先起来再换文件：它起不来就不换，免得换完退出了没人打开新版。
             helper = try await launchHelper(.init(app: app, previous: staged, workspace: workspace))
             while isUserBusy || UpdateDebug.holdsInstall {
+                try Task.checkCancellation()
                 phase = .waiting
                 try await Task.sleep(for: .seconds(1))
             }
             // 从这里到退出中间不停顿，用户没机会开始新的操作。
             try Task.checkCancellation()
+            // 等了可能很久，助手说不定已经被人关掉了。
+            guard helper?.isRunning != false else { throw UpdateError.replaceFailed }
             phase = .installing
+            // 动文件之前先记下来：换到一半 App 被强制退出的话，助手靠它知道新版还没确认过。
+            store.pendingVersion = manifest.version
             let identity = try SigningIdentity(of: app)
             try swap.install(staged, over: app) { try BundleCheck.verify($0, matches: manifest, current: identity) }
-            store.pendingVersion = manifest.version
             NSApp.terminate(nil)
         } catch {
             helper?.terminate()
+            store.pendingVersion = nil
             if error as? UpdateError != .restoreFailed { try? files.removeItem(at: workspace) }
             throw error
         }

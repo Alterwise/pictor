@@ -106,11 +106,10 @@ private struct UpdateView: View {
         case .waiting: return strings.text("update.waiting")
         case .installing: return strings.text("update.installing")
         case .failed(.needsNewerSystem): return strings.format("update.available", updates.offer?.version ?? "")
-        case .failed: return strings.text(updates.offer == nil && !isRestored ? "update.checkFailed" : "update.installFailed")
+        case .checkFailed: return strings.text("update.checkFailed")
+        case .failed: return strings.text("update.installFailed")
         }
     }
-
-    private var isRestored: Bool { updates.phase == .failed(.launchFailed) }
 
     private var detail: String? {
         switch updates.phase {
@@ -119,7 +118,7 @@ private struct UpdateView: View {
         case .available: return strings.format(updates.canReplace ? "update.available.detail" : "update.available.manual", updates.version.description)
         case .waiting: return strings.text("update.waiting.detail")
         case .failed(.needsNewerSystem): return strings.format("update.error.needsNewerSystem", updates.offer?.minimumSystemVersion ?? "")
-        case let .failed(error): return strings.text("update.error.\(error.rawValue)")
+        case let .checkFailed(error), let .failed(error): return strings.text("update.error.\(error.rawValue)")
         }
     }
 
@@ -131,7 +130,7 @@ private struct UpdateView: View {
             }
         case let .downloading(fraction): ProgressView(value: fraction)
         case .idle, .checking, .waiting, .installing: ProgressView().progressViewStyle(.linear)
-        case .upToDate, .failed: EmptyView()
+        case .upToDate, .checkFailed, .failed: EmptyView()
         }
     }
 
@@ -156,7 +155,7 @@ private struct UpdateView: View {
         case .upToDate:
             Spacer()
             Button(strings.text("update.ok")) { updates.close() }.keyboardShortcut(.defaultAction)
-        case .failed:
+        case .checkFailed, .failed:
             Button(strings.text("update.openPage")) { updates.openDownloadPage() }
             Spacer()
             Button(strings.text("update.ok")) { updates.close() }.keyboardShortcut(.defaultAction)
@@ -212,7 +211,7 @@ public enum UpdatePreview: String, CaseIterable {
         case .available: updates.preview(.available, offer: offer)
         case .downloading: updates.preview(.downloading(0.6), offer: offer)
         case .upToDate: updates.preview(.upToDate, offer: nil)
-        case .offline: updates.preview(.failed(.offline), offer: nil)
+        case .offline: updates.preview(.checkFailed(.offline), offer: nil)
         }
         return UpdateWindowController.window(for: updates, type: type)
     }

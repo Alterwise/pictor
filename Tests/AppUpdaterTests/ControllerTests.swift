@@ -1,4 +1,5 @@
 @testable import AppUpdater
+import AppKit
 import CryptoKit
 import Foundation
 import Testing
@@ -7,7 +8,8 @@ import Testing
 @MainActor
 private final class FakeWindow: UpdatePresenting {
     var isVisible = false
-    func show(activating: Bool) { isVisible = true }
+    var shows = 0
+    func show(activating: Bool) { isVisible = true; shows += 1 }
     func close() { isVisible = false }
 }
 
@@ -166,12 +168,127 @@ struct ControllerTests {
         #expect(await wait { window.isVisible })
     }
 
+    @Test("重新检查没查成、被取消：以前查到的新版还在", arguments: [true, false]) func keepsOffer(_ cancelled: Bool) async throws {
+        defer { defaults.removePersistentDomain(forName: suite) }
+        try offer("1.1")
+        updates.checkNow()
+        #expect(await wait { updates.phase == .available })
+        updates.close()
+        server.reply(to: Self.manifestPath, with: cancelled ? .silent : .status(500))
+        updates.checkNow()
+        #expect(await wait { cancelled ? server.requests.count == 2 : updates.phase == .checkFailed(.server) })
+        updates.close()
+        #expect(updates.phase == .available && updates.availableVersion == "1.1")
+    }
+
+    @Test("用户忙的时候自己看过、关掉了：忙完不再弹一次") func doesNotRepeat() async throws {
+        defer { defaults.removePersistentDomain(forName: suite) }
+        var busy = true
+        updates.isBusy = { busy }
+        try offer("1.1")
+        updates.check(manually: false)
+        #expect(await wait { updates.phase == .available })
+        updates.checkNow()
+        #expect(await wait { updates.phase == .available && updates.isIdle })
+        updates.close()
+        let shows = window.shows
+        busy = false
+        try await Task.sleep(for: .seconds(1.5))
+        #expect(window.shows == shows && !window.isVisible)
+    }
+
+    /// 能真的下载、解压、通过检查的新版。
+    private func publish(_ version: String) throws {
+        let new = try TestApp.make(at: workspace.directory("new").appending(path: "Test.app"), version: version)
+        let archive = try TestApp.zip(new, to: workspace.url.appending(path: "a.zip"))
+        server.reply(to: Self.manifestPath, with: .ok(try SignedManifest.sign(TestApp.manifest(for: archive, version: version), with: [key])))
+        server.reply(to: "/o/app/releases/download/v\(version)/Test-\(version).zip", with: .ok(try Data(contentsOf: archive)))
+    }
+
+    @Test("等用户忙完时点取消，主线程正好卡了一下：不会停在「等你忙完」") func cancelWhileWaiting() async throws {
+        defer { defaults.removePersistentDomain(forName: suite) }
+        try publish("1.1")
+        updates.launchHelper = { _ in nil }
+        updates.isBusy = { true }
+        updates.checkNow()
+        #expect(await wait { updates.phase == .available })
+        updates.install()
+        #expect(await wait { updates.phase == .waiting })
+        try await Task.sleep(for: .milliseconds(100))
+        blockMainThread(1.3) // 那一秒的等待到点了，任务还没轮到
+        updates.close()
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(updates.phase == .available && updates.isIdle)
+    }
+
+    /// 屏幕外的透明小窗口，测试时看不见。
+    private func hiddenWindow() -> NSWindow {
+        let window = NSWindow(contentRect: NSRect(x: -20000, y: -20000, width: 20, height: 20), styleMask: .borderless, backing: .buffered, defer: false)
+        window.alphaValue = 0
+        window.ignoresMouseEvents = true
+        window.isReleasedWhenClosed = false
+        return window
+    }
+
+    @Test("开着附在窗口上的对话框也算忙（这时系统不让退出）：不弹窗、不换文件，关掉以后才动") func waitsForSheet() async throws {
+        defer { defaults.removePersistentDomain(forName: suite) }
+        NSApplication.shared.setActivationPolicy(.prohibited)
+        let parent = hiddenWindow(), sheet = hiddenWindow()
+        parent.orderBack(nil)
+        parent.beginSheet(sheet) { _ in }
+        defer { parent.orderOut(nil) }
+        #expect(parent.attachedSheet != nil && NSApp.modalWindow == nil)
+        try publish("1.1")
+        var renames = 0
+        updates.swap.rename = { _, _, _ in renames += 1; return EACCES } // 到换文件这一步就停，不真的退出
+        updates.launchHelper = { _ in nil }
+        updates.check(manually: false)
+        #expect(await wait { updates.phase == .available })
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(!window.isVisible)
+        updates.install()
+        #expect(await wait { updates.phase == .waiting })
+        #expect(renames == 0)
+        parent.endSheet(sheet)
+        #expect(await wait { renames == 1 })
+    }
+
+    @Test("助手中途没了：不换文件") func helperDied() async throws {
+        defer { defaults.removePersistentDomain(forName: suite) }
+        try publish("1.1")
+        var renames = 0
+        updates.swap.rename = { _, _, _ in renames += 1; return EACCES }
+        updates.launchHelper = { _ in
+            let process = Process()
+            process.executableURL = URL(filePath: "/usr/bin/true")
+            try process.run()
+            process.waitUntilExit()
+            return process
+        }
+        updates.checkNow()
+        #expect(await wait { updates.phase == .available })
+        updates.install()
+        #expect(await wait { updates.phase == .failed(.replaceFailed) })
+        #expect(renames == 0)
+    }
+
+    @Test("动文件之前先记下要换到哪个版本，没换成就清掉") func recordsBeforeSwapping() async throws {
+        defer { defaults.removePersistentDomain(forName: suite) }
+        try publish("1.1")
+        var recorded: String?
+        updates.swap.rename = { _, _, _ in recorded = UpdateStore(defaults: defaults).pendingVersion; return EACCES }
+        updates.launchHelper = { _ in nil }
+        updates.checkNow()
+        #expect(await wait { updates.phase == .available })
+        updates.install()
+        #expect(await wait { updates.phase == .failed(.replaceFailed) })
+        #expect(recorded == "1.1")
+        #expect(UpdateStore(defaults: defaults).pendingVersion == nil)
+    }
+
     @Test("旧版放不回去：临时目录留着，旧版还在里面；别的失败都清掉", arguments: [true, false]) func keepsOldVersion(_ stranded: Bool) async throws {
         defer { defaults.removePersistentDomain(forName: suite) }
-        let new = try TestApp.make(at: workspace.directory("new").appending(path: "Test.app"), version: "1.1")
-        let archive = try TestApp.zip(new, to: workspace.url.appending(path: "a.zip"))
-        server.reply(to: Self.manifestPath, with: .ok(try SignedManifest.sign(TestApp.manifest(for: archive, version: "1.1"), with: [key])))
-        server.reply(to: "/o/app/releases/download/v1.1/Test-1.1.zip", with: .ok(try Data(contentsOf: archive)))
+        try publish("1.1")
         var step = 0
         var parked = ""
         updates.swap.rename = { from, to, flags in
@@ -192,3 +309,5 @@ struct ControllerTests {
         if stranded { try? FileManager.default.removeItem(at: temporary) }
     }
 }
+
+private func blockMainThread(_ seconds: Double) { usleep(UInt32(seconds * 1_000_000)) }

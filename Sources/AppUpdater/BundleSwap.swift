@@ -26,7 +26,7 @@ struct BundleSwap {
         if result == 0 { return }
         guard result == ENOTSUP || result == EINVAL else { throw UpdateError.replaceFailed }
 
-        let parked = staged.deletingLastPathComponent().appending(path: "previous-\(UUID().uuidString)").path
+        let parked = Self.parked(for: staged).path
         guard rename(target.path, parked, 0) == 0 else { throw UpdateError.replaceFailed }
         guard rename(staged.path, target.path, 0) == 0 else {
             throw rename(parked, target.path, 0) == 0 ? UpdateError.replaceFailed : UpdateError.restoreFailed
@@ -35,6 +35,19 @@ struct BundleSwap {
             // 旧版挪不到回退的位置：新版撤下来，旧版放回去。
             let restored = rename(target.path, staged.path, 0) == 0 && rename(parked, target.path, 0) == 0
             throw restored ? UpdateError.replaceFailed : UpdateError.restoreFailed
+        }
+    }
+
+    /// 三步改名时，旧版先挪到这里。名字是固定的，中途被打断了也找得到。
+    private static func parked(for staged: URL) -> URL { staged.appendingPathExtension("previous") }
+
+    /// 三步改名做到一半，进程被强制退出了：App 的位置空着就把旧版放回去，新版已经放好了就把旧版挪到回退的位置。
+    func recover(_ staged: URL, _ target: URL) {
+        let parked = Self.parked(for: staged).path, files = FileManager.default
+        guard files.fileExists(atPath: parked) else { return }
+        for place in [target.path, staged.path] where !files.fileExists(atPath: place) {
+            _ = rename(parked, place, 0)
+            return
         }
     }
 

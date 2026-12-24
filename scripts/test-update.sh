@@ -8,6 +8,8 @@
 #   wait      下载好了但用户正忙：先不换，忙完再装
 #   quit      等的时候 App 退出了：什么都不换，临时文件清掉
 #   broken    新版一打开就退出：要换回旧版
+#   late      新版启动到最后一步才崩：要换回旧版
+#   hang      新版启动时卡住：旧版先留着；用户强制退出它以后，换回旧版
 #   tampered  安装包改过一个字节：不装
 #   wrongkey  别人的密钥签的：不下载
 #   downgrade 发布源给的是更低的版本：不下载
@@ -22,14 +24,39 @@ APP_NAME=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleName' Resources/Info.plist
 REPOSITORY=Alterwise/$(tr '[:upper:]' '[:lower:]' <<< "$APP_NAME")
 SCRATCH=.build-xcode
 LSREGISTER=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
-ID_PREFIX="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' Resources/Info.plist).updatetest"
+ID_PREFIX="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' Resources/Info.plist).updatetest.$$" # 每次运行不一样，同时跑两遍也不会串
 
 swift build --scratch-path $SCRATCH --product $APP_NAME >/dev/null || exit 1
 swift build --scratch-path $SCRATCH --product update-signer >/dev/null || exit 1
 BIN=$(swift build --scratch-path $SCRATCH --show-bin-path)
 ROOT=$(cd "$(mktemp -d)" && pwd -P)
-printf 'int main(void) { return 1; }\n' > "$ROOT/broken.c"
-clang -o "$ROOT/crashes" "$ROOT/broken.c"
+# 三种坏掉的新版：broken 一进来就退出，late 启动完成时崩，hang 启动完成时卡住。
+cat > "$ROOT/broken.m" <<'OBJC'
+#import <AppKit/AppKit.h>
+@interface Delegate : NSObject <NSApplicationDelegate>
+@end
+@implementation Delegate
+- (void)applicationDidFinishLaunching:(NSNotification *)notification {
+#ifdef HANG
+    for (;;) sleep(1);
+#else
+    _exit(1);
+#endif
+}
+@end
+int main(void) {
+#ifdef AT_ONCE
+    return 1;
+#endif
+    Delegate *delegate = [Delegate new];
+    NSApplication.sharedApplication.delegate = delegate;
+    [NSApp run];
+    return 0;
+}
+OBJC
+clang -fobjc-arc -framework AppKit -DAT_ONCE -o "$ROOT/app-broken" "$ROOT/broken.m" || exit 1
+clang -fobjc-arc -framework AppKit -o "$ROOT/app-late" "$ROOT/broken.m" || exit 1
+clang -fobjc-arc -framework AppKit -DHANG -o "$ROOT/app-hang" "$ROOT/broken.m" || exit 1
 
 cat > "$ROOT/server.py" <<'PY'
 # 照 GitHub 的样子跳转：latest → 具体版本 → 下载服务器。记下每个请求的请求头。
@@ -82,7 +109,7 @@ run_case() {
     local name=$1 dir="$ROOT/$1" id="$ID_PREFIX.$1" new=9.0.1 binary="$BIN/$APP_NAME" failures=0
     local app="$dir/Applications/$APP_NAME.app"
     [[ $name == downgrade ]] && new=8.0.0
-    [[ $name == broken ]] && binary="$ROOT/crashes"
+    [[ $name == broken || $name == late || $name == hang ]] && binary="$ROOT/app-$name"
     mkdir -p "$dir/feed/$new" "$dir/new"
     make_app "$app" 9.0.0 "$id" "$BIN/$APP_NAME"
     make_app "$dir/new/$APP_NAME.app" "$new" "$id" "$binary"
@@ -103,16 +130,16 @@ run_case() {
     local requirement; requirement=$(requirement_of "$app")
     open -n -g "$app"
     local old=""
-    for _ in $(seq 50); do old=$(pid_of "$app"); [[ -n $old ]] && break; sleep 0.1; done
+    for _ in $(seq 300); do old=$(pid_of "$app"); [[ -n $old ]] && break; sleep 0.1; done
 
     # 每种情况走到终点的样子。
     local version=9.0.0 phase
     case $name in
         good|wait) version=9.0.1; phase="" ;;
         quit) phase=waiting ;;
-        broken) phase="failed(AppUpdater.UpdateError.launchFailed)" ;;
+        broken|late|hang) phase="failed(AppUpdater.UpdateError.launchFailed)" ;;
         tampered) phase="failed(AppUpdater.UpdateError.hashMismatch)" ;;
-        wrongkey) phase="failed(AppUpdater.UpdateError.badSignature)" ;;
+        wrongkey) phase="checkFailed(AppUpdater.UpdateError.badSignature)" ;;
         downgrade) phase="idle" ;;
         cut) phase="failed(AppUpdater.UpdateError.interrupted)" ;;
     esac
@@ -123,6 +150,17 @@ run_case() {
         expect "用户忙的时候没换" "$(version_of "$app") $(pid_of "$app")" "9.0.0 $old"
         expect "助手在等" "$(pgrep -f -- "--finish-update $dir/" | wc -l | tr -d ' ')" 1
         if [[ $name == wait ]]; then defaults delete "$id" update.debug.hold; else kill "$old"; fi
+    fi
+    if [[ $name == hang ]]; then
+        local stuck=""
+        for _ in $(seq 120); do
+            stuck=$(pid_of "$app"); [[ -n $stuck && $stuck != "$old" && $(version_of "$app") == 9.0.1 ]] && break; sleep 0.25
+        done
+        sleep 3
+        expect "卡住的是新版" "$(version_of "$app") $(pid_of "$app")" "9.0.1 $stuck"
+        expect "卡住时旧版还留着" "$([[ -d $(defaults read "$id" update.debug.workspace) ]] && echo yes)" yes
+        expect "助手在等" "$(pgrep -f -- "--finish-update $dir/" | wc -l | tr -d ' ')" 1
+        kill -9 "$stuck"
     fi
     local now="" running=""
     for _ in $(seq 180); do
@@ -147,16 +185,16 @@ run_case() {
     expect "正在运行的个数" "$(pid_of "$app" | wc -l | tr -d ' ')" "$([[ $name == quit ]] && echo 0 || echo 1)"
     case $name in
         quit) ;;
-        good|wait|broken) expect "重新打开过" "$([[ -n $running && $running != "$old" ]] && echo yes)" yes ;;
+        good|wait|broken|late|hang) expect "重新打开过" "$([[ -n $running && $running != "$old" ]] && echo yes)" yes ;;
         *) expect "没有重启过" "$(pid_of "$app")" "$old" ;;
     esac
     case $name in
         wrongkey|downgrade) expect "没去下载安装包" "$(grep -c '\.zip' "$dir/requests.log")" 0 ;;
     esac
-    [[ $name == broken ]] && expect "记下了起不来的版本" "$(defaults read "$id" update.failedVersion 2>/dev/null)" 9.0.1
+    [[ $name == broken || $name == late || $name == hang ]] && expect "记下了起不来的版本" "$(defaults read "$id" update.failedVersion 2>/dev/null)" 9.0.1
     expect "原来的设置还在" "$(defaults read "$id" updatetest.setting)" 12
     case $name in
-        good|wait|quit|broken|tampered|cut)
+        good|wait|quit|broken|late|hang|tampered|cut)
             local workspace; workspace=$(defaults read "$id" update.debug.workspace 2>/dev/null)
             expect "用过临时目录，用完清掉了" "$([[ -n $workspace && ! -e $workspace ]] && echo yes)" yes ;;
     esac
@@ -173,7 +211,7 @@ run_case() {
     echo $failures > "$dir/failures"
 }
 
-CASES=(${@:-good wait quit broken tampered wrongkey downgrade cut})
+CASES=(${@:-good wait quit broken late hang tampered wrongkey downgrade cut})
 for name in "${CASES[@]}"; do run_case "$name" > "$ROOT/$name.log" 2>/dev/null & done
 wait
 total=0

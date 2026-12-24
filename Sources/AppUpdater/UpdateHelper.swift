@@ -71,31 +71,45 @@ public enum UpdateHelper {
     }
 
     private static func finish(_ job: Job, store: UpdateStore) -> Bool {
-        // 还没换用户就退出了 App：什么都没变，只清临时目录。
-        guard store.pendingVersion != nil else {
+        switch takeOver(job, pending: store.pendingVersion) {
+        case .missing: return false
+        case .notInstalled:
+            store.pendingVersion = nil
             try? FileManager.default.removeItem(at: job.workspace)
             return false
+        case .installed: break
         }
-        switch open(job.app, confirmedBy: { store.pendingVersion == nil }) {
-        case .confirmed:
-            try? FileManager.default.removeItem(at: job.workspace)
-            return true
-        case .unknown:
-            // 一直在运行，但也一直没启动完。不知道算不算好，旧版留在临时目录里不删。
-            return false
-        case .failed:
+        let confirmed = { store.pendingVersion == nil }
+        let isUpdated = open(job.app, confirmedBy: confirmed)
+        if !isUpdated {
             // 换回旧版再打开。旧版启动时看到 pendingVersion 还在，会告诉用户恢复了。
             guard (try? BundleSwap().exchange(job.previous, job.app)) != nil else { return false }
-            _ = open(job.app, confirmedBy: { store.pendingVersion == nil })
-            try? FileManager.default.removeItem(at: job.workspace)
-            return false
+            _ = open(job.app, confirmedBy: confirmed)
         }
+        try? FileManager.default.removeItem(at: job.workspace)
+        return isUpdated
     }
 
-    private enum Outcome { case confirmed, failed, unknown }
+    enum Takeover {
+        /// 新版在 App 的位置上了，去打开它。
+        case installed
+        /// 还没换 App 就退出了，用的还是旧版，只要清临时目录。
+        case notInstalled
+        /// App 的位置空着又放不回去。临时目录里是仅有的两份，不能删。
+        case missing
+    }
 
-    /// 打开 App，等它启动完。打不开，或者还没启动完就没了（崩溃、卡住被用户强制退出），是 failed。
-    private static func open(_ app: URL, confirmedBy confirmed: @escaping () -> Bool) -> Outcome {
+    /// App 退出时换到了哪一步。App 可能正换到一半被强制退出，所以看磁盘上实际是哪个版本，不只看设置。
+    nonisolated static func takeOver(_ job: Job, pending: String?) -> Takeover {
+        BundleSwap().recover(job.previous, job.app)
+        guard let info = try? BundleCheck.infoDictionary(of: job.app),
+              let installed = (info["CFBundleShortVersionString"] as? String).flatMap(AppVersion.init) else { return .missing }
+        return pending.flatMap(AppVersion.init) == installed ? .installed : .notInstalled
+    }
+
+    /// 打开 App，等它启动完。打不开，或者还没启动完就没了（崩溃、卡住被用户强制退出），返回 false。
+    /// 只要还在运行就一直等：菜单栏 App 卡住了，用户可能很久以后才发现，那时也要能换回去。
+    private static func open(_ app: URL, confirmedBy confirmed: @escaping () -> Bool) -> Bool {
         let configuration = NSWorkspace.OpenConfiguration()
         configuration.activates = false
         configuration.addsToRecentItems = false
@@ -107,9 +121,16 @@ public enum UpdateHelper {
                 result.isFinished = true
             }
         }
-        guard wait(seconds: 60, until: { result.isFinished }), let opened = result.app else { return .failed }
-        _ = wait(seconds: 600, until: { confirmed() || opened.isTerminated })
-        return confirmed() ? .confirmed : opened.isTerminated ? .failed : .unknown
+        guard wait(seconds: 60, until: { result.isFinished }), let opened = result.app else { return false }
+        let process = opened.processIdentifier
+        _ = wait(seconds: .infinity, until: { confirmed() || isGone(process) })
+        return confirmed()
+    }
+
+    /// 直接问系统内核。NSRunningApplication 的 isTerminated 在助手里不更新，App 早就崩了它还说在运行。
+    /// 打开时就已经没了的，进程号是 -1。
+    nonisolated static func isGone(_ process: pid_t) -> Bool {
+        process <= 0 || (kill(process, 0) != 0 && errno == ESRCH)
     }
 
     private static func wait(seconds: TimeInterval, until done: () -> Bool) -> Bool {
