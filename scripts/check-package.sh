@@ -47,7 +47,8 @@ scan_file() {
     scan "本机路径" "$file" "$name" -E '/(Users|home)/[A-Za-z0-9._-]+'
     scan "家目录" "$file" "$name" -F "$HOME"
     [[ ${#user} -ge 3 ]] && scan "本机用户名" "$file" "$name" -w -F "$user"
-    scan "邮箱" "$file" "$name" -E '[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+\.[A-Za-z0-9.-]*[A-Za-z]{2,}'
+    # zip 本身是压缩过的字节，几兆里总会碰巧凑出 a@b.cd 这样的串，不按邮箱的样子扫；里面的文件解压后都会扫到。
+    [[ "$name" == "zip 本身" ]] || scan "邮箱" "$file" "$name" -E '[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+\.[A-Za-z0-9.-]*[A-Za-z]{2,}'
     [[ -n "$mail" ]] && scan "本机 git 邮箱" "$file" "$name" -i -F "$mail"
     for word in "${blocked[@]}"; do scan "不许出现的词" "$file" "$name" -i -F "$word"; done
 }
