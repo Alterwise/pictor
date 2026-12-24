@@ -5,7 +5,7 @@ import Foundation
 enum Updates {
     /// 能签更新的公钥，用 scripts/update-key.sh create 生成，私钥在作者的钥匙串里。
     /// 换密钥时先把新公钥加进来，两把一起放一段时间，见 docs/updates.md。
-    private static let publicKeys: [String] = []
+    private static let publicKeys: [String] = ["bcQ8ewHGjgNjs3Iy524zlsiosrhT9iW56NvD/1xaN/c="]
 
     static let options = UpdateOptions(
         source: UpdateSource(repository: "Alterwise/pictor", assetName: "Pictor"),
